@@ -4,11 +4,19 @@
   "packages": [
     {
       "name": "@hypit/studio-components",
-      "catalog": ["editorial-title", "subtitle"]
+      "catalog": ["editorial-title", "subtitle", "flag"]
     },
     {
       "name": "@hypit/studio-operators",
       "catalog": ["colour-look", "cross-dissolve"]
+    },
+    {
+      "name": "@hypit/picture-adjustments",
+      "catalog": ["grade", "lift-shadows"]
+    },
+    {
+      "name": "@hypit/picture-elements",
+      "catalog": ["arrow", "star", "rectangle", "circle"]
     }
   ]
 }

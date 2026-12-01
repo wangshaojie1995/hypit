@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svml id="studio-demo" name="Hypit NLE Studio" root="main">
-  <composition id="main" name="Main Programme" width="1920" height="1080">
-    <track id="picture-base" name="Picture · Base" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+  <composition id="composition-845fa4a8-65ae-41cf-ad4e-2b67d4f5ffbe" name="复合片段" width="1920" height="1080">
+    <track id="track-1fe6d8dd-39e0-4dd7-be4f-bc99cf3d854e" name="Picture · Base" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
       <present id="interview" name="Interview" source="media" start="0/1" duration="18/1" enabled="true">
         <media path="media/interview.media.json" />
         <source-time>
@@ -10,11 +10,12 @@
         <picture>
           <layout x="0" y="0" width="1920" height="1080" fit="cover" />
         </picture>
-        <audio />
+        <audio>
+        </audio>
       </present>
     </track>
-    <track id="picture-overlay" name="Picture · Overlay" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
-      <present id="b-roll" name="Editing detail" source="media" start="7/1" duration="7/1" enabled="true">
+    <track id="track-66d5bf21-a7e7-419b-9fd3-8085046327d2" name="Picture · Overlay" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="b-roll" name="Editing detail" source="media" start="41/15" duration="7/1" enabled="true">
         <media path="media/media-20261115222651_656_168/media-20261115222651_656_168.media.json" />
         <source-time>
           <linear target-start="0/1" target-end="7/1" source-start="3/1" rate="1/1" />
@@ -24,25 +25,30 @@
         </picture>
       </present>
     </track>
+  </composition>
+  <composition id="main" name="Main Programme" width="1920" height="1080">
     <track id="picture-text" name="文字轨道" kind="picture" role="text" picture-enabled="true" audio-enabled="true">
-      <present id="opening-title" name="A new way to edit" source="component" start="1/1" duration="5/1" enabled="true">
+      <present id="opening-title" name="A new way to edit" source="component" start="1327/30" duration="5/1" enabled="true">
         <component package="@hypit/studio-components" symbol="Title" />
-        <parameters>{"eyebrow":"HYPIT","title":"A new way to edit","accent":"#73e6b5"}</parameters>
+        <parameters>{"viewport":{"width":1235,"height":313},"eyebrow":"HYPIT","title":"A new way to edit","accent":"#73e6b5"}</parameters>
         <source-time>
           <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="1/1" />
         </source-time>
         <picture>
-          <layout x="120" y="124" width="1680" height="300" fit="contain" />
+          <layout x="120" y="124" width="1235" height="313" fit="contain" />
         </picture>
       </present>
     </track>
-    <track id="picture-adjust" name="Filter · Programme" kind="picture" role="filter" picture-enabled="true" audio-enabled="true">
-      <adjust id="programme-look" name="Programme Look" package="@hypit/studio-operators" symbol="Colour" start="0/1" duration="18/1" enabled="true">
-        <parameters>{"contrast":1.08,"saturation":0.94,"temperature":-2}</parameters>
-        <control-time>
-          <linear target-start="0/1" target-end="18/1" source-start="0/1" rate="1/1" />
-        </control-time>
-      </adjust>
+    <track id="track-0561e456-25d8-4bf8-8e71-64125b2dbdf6" name="复合片段" kind="picture" role="picture" picture-enabled="false" audio-enabled="true">
+      <present id="media-d45cd0e8-18d3-45f7-87d4-7825e4287a12" source="media" start="178/5" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-20-16.58.14/media-2026-11-20-16.58.14.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="19.644565960355408" width="1920" height="1040.7108680792892" fit="fill" />
+        </picture>
+      </present>
     </track>
     <track id="audio-main" name="Audio · Main" kind="audio" role="audio" picture-enabled="false" audio-enabled="true">
       <present id="music" name="Room tone and music" source="media" start="0/1" duration="18/1" enabled="true">
@@ -50,7 +56,170 @@
         <source-time>
           <linear target-start="0/1" target-end="18/1" source-start="0/1" rate="1/1" />
         </source-time>
-        <audio />
+        <audio>
+        </audio>
+      </present>
+      <present id="media-d299d35f-2fcb-45bf-83de-0129639b60d5" source="media" start="18/1" duration="22/1" enabled="true">
+        <media path="media/music.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="22/1" source-start="0/1" rate="1/1" />
+        </source-time>
+        <audio>
+        </audio>
+      </present>
+      <present id="media-0ca6b663-b3a7-4f43-ad61-75b95d2ef17a" source="media" start="40/1" duration="22/1" enabled="true">
+        <media path="media/music.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="22/1" source-start="0/1" rate="1/1" />
+        </source-time>
+        <audio>
+        </audio>
+      </present>
+    </track>
+    <track id="picture-adjust" name="Filter · Programme" kind="picture" role="filter" picture-enabled="true" audio-enabled="true">
+      <adjust id="programme-look" name="Programme Look" package="@hypit/studio-operators" symbol="Colour" start="344/15" duration="18/1" enabled="true">
+        <parameters>{"contrast":1.08,"saturation":0.94,"temperature":-2}</parameters>
+        <control-time>
+          <linear target-start="0/1" target-end="18/1" source-start="0/1" rate="1/1" />
+        </control-time>
+      </adjust>
+    </track>
+    <track id="track-3923b9a7-6383-4c9f-b378-2ec54e80bdd5" name="画面轨道" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="media-af6a20ca-f01f-46d6-be93-968e7a19e969" source="media" start="0/1" duration="5/1" enabled="true">
+        <media path="media/media-68e66e5704e78933297642451253c0e0-4/media-68e66e5704e78933297642451253c0e0-4.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="960" y="73.61072499559009" width="699.5839125066149" height="932.7785500088198" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-73cf8262-18bd-44c9-ab90-c3d7caf4e0a4" source="media" start="5/1" duration="5/1" enabled="true">
+        <media path="media/media-68e66e5704e78933297642451253c0e0-3/media-68e66e5704e78933297642451253c0e0-3.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="555" y="0" width="810" height="1080" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-bb89e28a-9f3c-42ba-8cb0-c229f39fbc67" source="media" start="10/1" duration="5/1" enabled="true">
+        <media path="media/media-68e66e5704e78933297642451253c0e0-2/media-68e66e5704e78933297642451253c0e0-2.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="555" y="0" width="810" height="1080" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-27b64d3b-71ae-4516-ba7b-ef419015421a" source="media" start="15/1" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-20-12.57.54/media-2026-11-20-12.57.54.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="428.9626556016598" y="0" width="1062.0746887966804" height="1080" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-3f3640a9-3697-4419-ad65-70352c543964" source="media" start="178/5" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-20-12.57.54/media-2026-11-20-12.57.54.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="428.9626556016598" y="0" width="1062.0746887966804" height="1080" fit="fill" />
+        </picture>
+      </present>
+      <present id="compound-4b71f13f-93b2-4a3f-b52b-f4a0ec889278" name="复合片段" source="composition" start="1339/30" duration="18/1" enabled="true">
+        <composition ref="composition-82c2bdb2-21b2-45b7-84b0-d8c5c3f0f492" />
+        <source-time>
+          <linear target-start="0/1" target-end="18/1" source-start="0/1" rate="1/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="0" width="1920" height="1080" fit="contain" />
+        </picture>
+        <audio>
+        </audio>
+      </present>
+    </track>
+    <track id="track-8c828380-b1a3-433f-859c-daa4a4412d3f" name="画面轨道" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="media-a491a171-6a7c-466a-96b9-e83758c80897" source="media" start="178/5" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-20-16.58.14/media-2026-11-20-16.58.14.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="19.644565960355408" width="1920" height="1040.7108680792892" fit="fill" />
+        </picture>
+      </present>
+    </track>
+    <track id="track-8360431b-2398-45c5-853f-1b1c2a6f4fe3" name="画面轨道" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="media-b43200aa-1b8a-4ae4-b8c3-23cdafbe0212" source="media" start="241/15" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-22-00.33.19/media-2026-11-22-00.33.19.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="100.40816326530603" y="0" width="1719.183673469388" height="1080" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-80d5c05f-2919-4721-8b0d-733c42d351a6" source="media" start="316/15" duration="5/1" enabled="true">
+        <media path="media/media-2026-11-20-16.58.14/media-2026-11-20-16.58.14.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="19.644565960355408" width="1920" height="1040.7108680792892" fit="contain" />
+        </picture>
+      </present>
+      <present id="media-f5ff1139-e374-4607-8557-47b45f3a048a" source="media" start="341/10" duration="5/1" enabled="true">
+        <media path="media/title/title.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="5/1" source-start="0/1" rate="0/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="0" width="1920" height="1080" fit="fill" />
+        </picture>
+      </present>
+    </track>
+    <track id="track-4200de70-574b-4310-b276-d82f483d89fd" name="音频轨道" kind="audio" role="audio" picture-enabled="false" audio-enabled="true">
+      <present id="media-1b079d35-3df3-43e8-86e1-eeb325a4b48d" source="media" start="11/6" duration="22/1" enabled="true">
+        <media path="media/music.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="22/1" source-start="0/1" rate="1/1" />
+        </source-time>
+        <audio>
+        </audio>
+      </present>
+    </track>
+    <group id="group-005f4621-eacf-49c7-aef8-94ab5b745998">
+      <member item="opening-title" />
+      <member item="compound-4b71f13f-93b2-4a3f-b52b-f4a0ec889278" />
+    </group>
+  </composition>
+  <composition id="composition-82c2bdb2-21b2-45b7-84b0-d8c5c3f0f492" name="复合片段 · 副本" width="1920" height="1080">
+    <track id="track-815c5666-ee35-4f0d-97da-021c80667c80" name="Picture · Base" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="item-6fb87e4b-bbae-4ff3-b8b9-1d78c30a79f5" name="Interview" source="media" start="0/1" duration="18/1" enabled="true">
+        <media path="media/interview.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="18/1" source-start="0/1" rate="1/1" />
+        </source-time>
+        <picture>
+          <layout x="0" y="0" width="1920" height="1080" fit="cover" />
+        </picture>
+        <audio>
+        </audio>
+      </present>
+    </track>
+    <track id="track-7a623a43-55f1-4fdd-a412-f5e27f1efe09" name="Picture · Overlay" kind="picture" role="picture" picture-enabled="true" audio-enabled="true">
+      <present id="item-0ecbac7c-b221-46fb-be7c-fb1deef7d1c4" name="Editing detail" source="media" start="65/6" duration="7/1" enabled="true">
+        <media path="media/media-20261115222651_656_168/media-20261115222651_656_168.media.json" />
+        <source-time>
+          <linear target-start="0/1" target-end="7/1" source-start="3/1" rate="1/1" />
+        </source-time>
+        <picture>
+          <layout x="1090" y="590" width="710" height="400" fit="cover" />
+        </picture>
       </present>
     </track>
   </composition>

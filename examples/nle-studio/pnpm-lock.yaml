@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@hypit/picture-adjustments':
+        specifier: link:../../packages/picture-adjustments
+        version: link:../../packages/picture-adjustments
+      '@hypit/picture-elements':
+        specifier: link:../../packages/picture-elements
+        version: link:../../packages/picture-elements
       '@hypit/studio-components':
         specifier: workspace:*
         version: link:packages/studio-components

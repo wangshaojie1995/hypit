@@ -1,6 +1,9 @@
+import { renderFlag } from "./flag.js";
+
 const packageName = "@hypit/studio-components";
 const title = { package: packageName, symbol: "Title" };
 const subtitle = { package: packageName, symbol: "Subtitle" };
+const flag = { package: packageName, symbol: "Flag" };
 
 function stringParameter(parameters, name, fallback) {
   const value = parameters[name];
@@ -18,10 +21,17 @@ function parameterEdit(operation, context) {
   return { ...context.item.parameters, [field]: value };
 }
 
-function renderTitle(item, { project }, alignment) {
-  const layout = item.picture.layout;
-  const { width, height } = "ref" in layout
-    ? project.sharedValues.find(value => value.id === layout.ref).value : layout;
+function titleViewport(parameters) {
+  const { viewport } = parameters;
+  if (viewport === null || typeof viewport !== "object" || Object.keys(viewport).length !== 2
+      || ![viewport.width, viewport.height].every(value => typeof value === "number" && Number.isFinite(value) && value > 0)) {
+    throw new Error("Studio Title viewport requires positive width and height.");
+  }
+  return viewport;
+}
+
+function renderTitle(item, alignment) {
+  const { width, height } = titleViewport(item.parameters);
   return {
     region: { x: 0, y: 0, width, height },
     visual: {
@@ -52,9 +62,40 @@ function renderTitle(item, { project }, alignment) {
   };
 }
 
+function sourceTime(parameters) {
+  titleViewport(parameters);
+  return { kind: "constant" };
+}
+
 function readText(parameters) {
   return [stringParameter(parameters, "eyebrow", "TITLE"), stringParameter(parameters, "title", "Editorial title")]
     .filter(Boolean).join("\n");
+}
+
+function headingFields(parameters) {
+  return [{
+    id: "eyebrow",
+    label: "Eyebrow",
+    control: "text",
+    value: stringParameter(parameters, "eyebrow", "TITLE"),
+    operation: value => ({ field: "eyebrow", value }),
+  }, {
+    id: "title",
+    label: "Title",
+    control: "text",
+    value: stringParameter(parameters, "title", "Editorial title"),
+    operation: value => ({ field: "title", value }),
+  }];
+}
+
+function accentField(parameters) {
+  return {
+    id: "accent",
+    label: "Accent",
+    control: "color",
+    value: stringParameter(parameters, "accent", "#73e6b5"),
+    operation: value => ({ field: "accent", value }),
+  };
 }
 
 export const hypitPackage = {
@@ -65,7 +106,6 @@ export const hypitPackage = {
       kind: "hypit.nle-authoring",
       package: packageName,
       components: [title, subtitle].map(component => ({ component, editParameters: parameterEdit })),
-      componentValues: [],
       operators: [],
     },
   }, {
@@ -74,8 +114,9 @@ export const hypitPackage = {
       kind: "hypit.nle-component-definition",
       package: packageName,
       components: [
-        { component: title, role: "text", sourceTime: () => ({ kind: "constant" }), readText },
-        { component: subtitle, role: "subtitle", sourceTime: () => ({ kind: "constant" }), readText },
+        { component: title, role: "text", sourceTime, readText },
+        { component: subtitle, role: "subtitle", sourceTime, readText },
+        { component: flag, role: "picture", sourceTime: () => ({ kind: "timed" }) },
       ],
     },
   }, {
@@ -83,41 +124,25 @@ export const hypitPackage = {
     value: {
       kind: "hypit.nle-inspector-presentation",
       package: packageName,
-      components: [title, subtitle].map(component => ({
-        component,
-        project: ({ item }) => [{
-          id: "content",
-          label: "Title content",
-          domain: "how",
-          fields: [{
-            id: "eyebrow",
-            label: "Eyebrow",
-            control: "text",
-            value: stringParameter(item.parameters, "eyebrow", "TITLE"),
-            operation: (value) => ({ field: "eyebrow", value }),
-          }, {
-            id: "title",
-            label: "Title",
-            control: "text",
-            value: stringParameter(item.parameters, "title", "Editorial title"),
-            operation: (value) => ({ field: "title", value }),
-          }, {
-            id: "accent",
-            label: "Accent",
-            control: "color",
-            value: stringParameter(item.parameters, "accent", "#73e6b5"),
-            operation: (value) => ({ field: "accent", value }),
-          }],
-        }],
-      })),
-      componentValues: [],
+      components: [{
+        component: title, title: "Title",
+        project: ({ item }) => ({
+          fields: [...headingFields(item.parameters), accentField(item.parameters)],
+        }),
+      }, {
+        component: subtitle, title: "Subtitle",
+        project: ({ item }) => ({
+          fields: [...headingFields(item.parameters), accentField(item.parameters)],
+        }),
+      }],
       operators: [],
     },
   }, {
     kind: "hypit.nle-render",
     value: { components: [
-      { symbol: title.symbol, render: (item, context) => renderTitle(item, context, "flex-start") },
-      { symbol: subtitle.symbol, render: (item, context) => renderTitle(item, context, "center") },
+      { symbol: title.symbol, render: item => renderTitle(item, "flex-start") },
+      { symbol: subtitle.symbol, render: item => renderTitle(item, "center") },
+      { symbol: flag.symbol, render: renderFlag },
     ] },
   }],
   catalog: [{
@@ -127,6 +152,7 @@ export const hypitPackage = {
     value: {
       component: title,
       parameters: {
+        viewport: { width: 1680, height: 300 },
         eyebrow: "HYPIT",
         title: "A new way to edit",
         accent: "#73e6b5"
@@ -140,9 +166,19 @@ export const hypitPackage = {
     title: "Subtitle",
     value: {
       component: subtitle,
-      parameters: { eyebrow: "", title: "Subtitle", accent: "#ffffff" },
+      parameters: { viewport: { width: 1680, height: 140 }, eyebrow: "", title: "Subtitle", accent: "#ffffff" },
       duration: { ticks: "3", timeBase: { numerator: 1, denominator: 1 } },
       layout: { x: 120, y: 860, width: 1680, height: 140, fit: "contain" }
+    }
+  }, {
+    id: "flag",
+    kind: "hypit.nle-component",
+    title: "Flag",
+    value: {
+      component: flag,
+      parameters: {},
+      duration: { ticks: "4", timeBase: { numerator: 1, denominator: 1 } },
+      layout: { x: 480, y: 270, width: 960, height: 540, fit: "fill" },
     }
   }]
 };

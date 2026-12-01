@@ -1,5 +1,6 @@
 const packageName = "@hypit/studio-operators";
 const colour = { package: packageName, symbol: "Colour" };
+const colourLook = { contrast: 1.08, saturation: 0.94, temperature: -2 };
 const crossDissolve = { package: packageName, symbol: "CrossDissolve" };
 
 function numberParameter(parameters, name, fallback) {
@@ -68,7 +69,6 @@ export const hypitPackage = {
       kind: "hypit.nle-authoring",
       package: packageName,
       components: [],
-      componentValues: [],
       operators: [{ operator: colour, editParameters: editColour }],
     },
   }, {
@@ -77,13 +77,11 @@ export const hypitPackage = {
       kind: "hypit.nle-inspector-presentation",
       package: packageName,
       components: [],
-      componentValues: [],
+      transitions: [{ operator: crossDissolve, title: "Cross dissolve" }],
       operators: [{
         operator: colour,
-        project: ({ parameters }) => [{
-          id: "colour",
-          label: "Colour",
-          domain: "how",
+        title: "Colour",
+        project: ({ parameters }) => ({
           fields: [{
             id: "contrast",
             label: "Contrast",
@@ -112,7 +110,7 @@ export const hypitPackage = {
             step: 1,
             operation: (value) => ({ field: "temperature", value }),
           }],
-        }],
+        }),
       }],
     },
   }, {
@@ -130,7 +128,8 @@ export const hypitPackage = {
       medium: "picture",
       role: "filter",
       operator: colour,
-      parameters: { contrast: 1.08, saturation: 0.94, temperature: -2 },
+      parameters: colourLook,
+      onItem: { medium: "picture", operator: colour, parameters: colourLook },
       duration: { ticks: "5", timeBase: { numerator: 1, denominator: 1 } }
     }
   }, {

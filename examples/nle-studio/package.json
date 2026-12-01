@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@hypit/picture-adjustments": "link:../../packages/picture-adjustments",
+    "@hypit/picture-elements": "link:../../packages/picture-elements",
     "@hypit/studio-components": "workspace:*",
     "@hypit/studio-operators": "workspace:*"
   }
