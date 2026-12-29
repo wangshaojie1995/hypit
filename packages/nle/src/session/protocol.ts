@@ -2,8 +2,8 @@ import type { DefinedKind, DefinedOperation, SessionOperation } from "./operatio
 export type { NlePictureFramePatch, NlePictureStackTransformPatch, NlePictureTransformPatch } from "./operations.js";
 export {
   shelfAssetKinds,
-  shelfCardCategories,
   shelfFormat,
+  shelfTabIds,
   type NleShelfCatalog,
   type NleShelfChangeListener,
   type NleShelfProjection,
@@ -17,11 +17,11 @@ export {
   type ShelfAudioAssetCard,
   type ShelfAudioPreview,
   type ShelfCard,
-  type ShelfCardCategory,
   type ShelfCardPreview,
   type ShelfOfferingCard,
+  type ShelfSection,
   type ShelfSnapshot,
-  type ShelfSubcategoryEntry,
+  type ShelfTabId,
   type ShelfVisualAssetCard,
   type ShelfVisualPreview,
 } from "./shelf.js";

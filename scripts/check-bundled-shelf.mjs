@@ -2,5 +2,5 @@ import { defaultOfficialShelfCatalogUrl, loadDefaultNleShelfSnapshot } from "@hy
 
 const bundled = loadDefaultNleShelfSnapshot(defaultOfficialShelfCatalogUrl);
 console.log(
-  `Bundled ${bundled.value.cards.length} shelf cards (${Object.keys(bundled.value.subcategories).length} categories, updated ${bundled.publishedAt}) at ${bundled.revision}.`,
+  `Bundled ${Object.keys(bundled.value.cards).length} shelf cards (${Object.keys(bundled.value.tabs).length} tabs, updated ${bundled.publishedAt}) at ${bundled.revision}.`,
 );

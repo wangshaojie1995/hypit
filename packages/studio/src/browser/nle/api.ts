@@ -9,7 +9,9 @@ import type { NleEditingSurfaceCommand } from "@hypit/nle/surface";
 import type { MediaAssetReference } from "@hypit/media/asset";
 import type { ProjectAssetEdit, ProjectAssetEditResult } from "@hypit/media/asset/service";
 import {
+  packAssetCardKey,
   packCardKey,
+  packOfferingCardKey,
   resolvePackText,
 } from "@hypit/project";
 import {
@@ -51,8 +53,8 @@ import type {
   ProjectedShelfCard,
   ProjectedShelfOfferingCard,
   ShelfAssetKind,
-  ShelfCardCategory,
-  ShelfSubcategoryEntry,
+  ShelfSection,
+  ShelfTabId,
 } from "@hypit/nle/session/protocol";
 import type { NleStudioPreviewTier } from "@hypit/nle/session/shared";
 
@@ -62,9 +64,9 @@ function normalizeStudioBase(base: string): string {
 }
 
 export type StudioPackLocalizedText = PackLocalizedText;
-export type StudioShelfCategory = ShelfCardCategory;
+export type StudioShelfTabId = ShelfTabId;
 export type StudioShelfAssetKind = ShelfAssetKind;
-export type StudioShelfSubcategory = ShelfSubcategoryEntry;
+export type StudioShelfSection = ShelfSection;
 export type StudioShelfOfferingCard = ProjectedShelfOfferingCard;
 export type StudioShelfAssetCard = ProjectedShelfAssetCard;
 export type StudioShelfCard = ProjectedShelfCard;
@@ -75,8 +77,10 @@ export type StudioAdoptPackItemsResult = AdoptPackItemsResult;
 export {
   adoptPackItems,
   installHostPack as installPack,
+  packAssetCardKey,
   packAssetMediaUrl,
   packCardKey,
+  packOfferingCardKey,
   PackInstallError,
   resolvePackText,
 };

@@ -112,8 +112,8 @@ const bundledBytes = validated.updatedAt !== undefined
   : Buffer.from(JSON.stringify({
       format: parsed.format,
       updatedAt: bundledUpdatedAt,
-      subcategories: parsed.subcategories,
       cards: parsed.cards,
+      tabs: parsed.tabs,
     }, null, 2) + "\n", "utf8");
 validateShelfCrossReferences(JSON.parse(bundledBytes.toString("utf8")), {
   baseUrl: snapshotUrl,
@@ -123,5 +123,5 @@ validateShelfCrossReferences(JSON.parse(bundledBytes.toString("utf8")), {
 await atomicWrite(out, bundledBytes);
 
 console.log(
-  `Synced shelf/v1 ${pointer.revision} (${validated.cards.length} cards, ${Object.keys(validated.subcategories).length} categories, updatedAt=${bundledUpdatedAt}, ${bundledBytes.byteLength} bytes) -> ${out}`,
+  `Synced shelf/v1 ${pointer.revision} (${Object.keys(validated.cards).length} cards, ${Object.keys(validated.tabs).length} tabs, updatedAt=${bundledUpdatedAt}, ${bundledBytes.byteLength} bytes) -> ${out}`,
 );

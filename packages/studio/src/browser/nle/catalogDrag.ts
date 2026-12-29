@@ -1,14 +1,9 @@
-import type { NleStudioCatalogEntry, NleStudioMediaEntry } from "@hypit/nle/session/protocol";
+import type { NleStudioCatalogEntry, NleStudioMediaEntry, ShelfTabId } from "@hypit/nle/session/protocol";
 import { packAssetAdoptedPath } from "@hypit/project";
 
 export { packAssetAdoptedPath };
 
-export type StudioCatalogTab =
-  | "audio"
-  | "component"
-  | "text"
-  | "effect"
-  | "transition";
+export type StudioCatalogTab = Exclude<ShelfTabId, "assets">;
 
 export function findAdoptedPackAsset(
   entries: readonly NleStudioMediaEntry[],

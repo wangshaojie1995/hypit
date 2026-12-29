@@ -199,8 +199,70 @@ export function packAssetAdoptedPath(packId: string, relPath: string): string {
   return `assets/packs/${packId}/${normalized}`;
 }
 
-export function packCardKey(packId: string, cardId: string): string {
-  return `${packId}:${cardId}`;
+export type ParsedPackCardKey =
+  | {
+      readonly kind: "offering";
+      readonly packId: string;
+      readonly slug: string;
+      readonly package: string;
+      readonly offering: string;
+    }
+  | {
+      readonly kind: "asset";
+      readonly packId: string;
+      readonly asset: string;
+    };
+
+/** Canonical target address key for a Pack Offering card (`@<packId>/<slug>#<offering>`). */
+export function packOfferingCardKey(packageName: string, offering: string): string {
+  return `${packageName}#${offering}`;
+}
+
+/** Canonical target address key for a Pack Asset card (`<packId>/<assetRelPath>`). */
+export function packAssetCardKey(packId: string, relPath: string): string {
+  return `${packId}/${relPath}`;
+}
+
+/** Canonical target address key identifying any Pack card (`@<packId>/<slug>#<offering>` or `<packId>/<assetRelPath>`). */
+export function packCardKey(
+  card:
+    | { readonly kind: "offering"; readonly package: string; readonly offering: string }
+    | { readonly kind: "asset"; readonly packId: string; readonly asset: string },
+): string {
+  return card.kind === "offering"
+    ? packOfferingCardKey(card.package, card.offering)
+    : packAssetCardKey(card.packId, card.asset);
+}
+
+export function parsePackCardKey(key: string): ParsedPackCardKey | undefined {
+  if (typeof key !== "string" || key.length === 0) return undefined;
+  if (key.startsWith("@")) {
+    const hash = key.indexOf("#");
+    if (hash <= 1 || hash !== key.lastIndexOf("#") || hash === key.length - 1) return undefined;
+    const pkg = key.slice(0, hash);
+    const offering = key.slice(hash + 1);
+    const parsedPkg = parsePackPackageName(pkg);
+    if (parsedPkg === undefined || !isValidRemotePackId(parsedPkg.packId)) return undefined;
+    if (offering.length === 0 || offering.trim() !== offering) return undefined;
+    return {
+      kind: "offering",
+      packId: parsedPkg.packId,
+      slug: parsedPkg.slug,
+      package: pkg,
+      offering,
+    };
+  }
+  const slash = key.indexOf("/");
+  if (slash <= 0 || slash === key.length - 1) return undefined;
+  const packId = key.slice(0, slash);
+  const rawAsset = key.slice(slash + 1);
+  if (!isValidRemotePackId(packId)) return undefined;
+  try {
+    if (normalizePackAssetRelPath(rawAsset, "Pack asset key") !== rawAsset) return undefined;
+  } catch {
+    return undefined;
+  }
+  return { kind: "asset", packId, asset: rawAsset };
 }
 
 export const packAssetKinds = [
@@ -267,7 +329,6 @@ export type PackAudioPreview = {
 export type PackCardPreview = PackVisualPreview | PackAudioPreview;
 
 type PackCardBase = {
-  readonly id: string;
   readonly packId: string;
   readonly title: PackLocalizedText;
   readonly description?: PackLocalizedText;
@@ -450,8 +511,8 @@ const validCardAssetKinds = new Set<string>(packCardAssetKinds);
 const allowedDisplayKeys = new Set(["format", "packId", "summary", "cover", "videos", "cards"]);
 const allowedDisplayCoverKeys = new Set(["aspect", "focus", "poster", "preview"]);
 const allowedDisplayVideoKeys = new Set(["id", "title", "src", "poster", "aspect"]);
-const allowedPackOfferingCardKeys = new Set(["id", "packId", "title", "description", "kind", "package", "offering", "preview"]);
-const allowedPackAssetCardKeys = new Set(["id", "packId", "title", "description", "kind", "asset", "assetKind", "durationSeconds", "preview"]);
+const allowedPackOfferingCardKeys = new Set(["packId", "title", "description", "kind", "package", "offering", "preview"]);
+const allowedPackAssetCardKeys = new Set(["packId", "title", "description", "kind", "asset", "assetKind", "durationSeconds", "preview"]);
 
 export type ParsePackDisplayOptions = {
   readonly strict?: boolean;
@@ -473,48 +534,53 @@ export function parsePackCard(
   if (!isPlainObject(raw)) {
     throw new Error(`${prefix}[${index}] must be an object.`);
   }
-  if (typeof raw.id !== "string" || raw.id.trim().length === 0) {
-    throw new Error(`${prefix}[${index}] requires a non-empty id.`);
-  }
-  const id = raw.id.trim();
-  const rawPackId = raw.packId === undefined ? options.defaultPackId : raw.packId;
-  assertRemotePackId(rawPackId, `${prefix} "${id}".packId`);
-  const packId = rawPackId;
-  if (options.defaultPackId !== undefined && packId !== options.defaultPackId) {
-    throw new Error(`${prefix} "${id}" packId "${packId}" must match display packId "${options.defaultPackId}".`);
-  }
-  const title = parsePackLocalizedText(raw.title, `${prefix} "${id}".title`);
-  const description = raw.description === undefined
-    ? undefined
-    : parsePackLocalizedText(raw.description, `${prefix} "${id}".description`);
-
-  const base = {
-    id,
-    packId,
-    title,
-    ...(description === undefined ? {} : { description }),
-  };
 
   if (raw.kind === "asset") {
+    const rawAssetHint = typeof raw.asset === "string" && raw.asset.trim().length > 0
+      ? `"${raw.asset.trim()}"`
+      : `[${index}]`;
+    const cardLabel = `${prefix} ${rawAssetHint}`;
     if (strict) {
       for (const key of Object.keys(raw)) {
         if (!allowedPackAssetCardKeys.has(key)) {
-          throw new Error(`${prefix} "${id}" has unexpected field "${key}".`);
+          throw new Error(`${cardLabel} has unexpected field "${key}".`);
         }
       }
     }
-    const asset = normalizePackAssetRelPath(raw.asset, `${prefix} "${id}".asset`);
+    const rawPackId = raw.packId === undefined ? options.defaultPackId : raw.packId;
+    assertRemotePackId(rawPackId, `${cardLabel}.packId`);
+    const packId = rawPackId;
+    if (options.defaultPackId !== undefined && packId !== options.defaultPackId) {
+      throw new Error(`${cardLabel} packId "${packId}" must match display packId "${options.defaultPackId}".`);
+    }
+    const asset = normalizePackAssetRelPath(raw.asset, `${cardLabel}.asset`);
+    const keyLabel = `${prefix} "${packAssetCardKey(packId, asset)}"`;
+    const title = parsePackLocalizedText(raw.title, `${keyLabel}.title`);
+    const description = raw.description === undefined
+      ? undefined
+      : parsePackLocalizedText(raw.description, `${keyLabel}.description`);
     const inferred = classifyProjectAssetFile(asset)?.kind;
     const rawKind = typeof raw.assetKind === "string" ? raw.assetKind : inferred;
     if (typeof rawKind !== "string" || !validCardAssetKinds.has(rawKind)) {
-      throw new Error(`${prefix} "${id}" assetKind must be video, image, or audio (got "${String(rawKind)}").`);
+      throw new Error(`${keyLabel} assetKind must be video, image, or audio (got "${String(rawKind)}").`);
     }
     const assetKind = rawKind as PackCardAssetKind;
-    const duration = typeof raw.durationSeconds === "number" && Number.isFinite(raw.durationSeconds) && raw.durationSeconds >= 0
-      ? { durationSeconds: raw.durationSeconds }
-      : {};
+    let durationSeconds: number | undefined;
+    if (raw.durationSeconds !== undefined) {
+      if (typeof raw.durationSeconds === "number" && Number.isFinite(raw.durationSeconds) && raw.durationSeconds >= 0) {
+        durationSeconds = raw.durationSeconds;
+      } else if (strict) {
+        throw new Error(`${keyLabel}.durationSeconds must be a non-negative finite number.`);
+      }
+    }
+    const base = {
+      packId,
+      title,
+      ...(description === undefined ? {} : { description }),
+    };
+    const duration = durationSeconds === undefined ? {} : { durationSeconds };
     if (assetKind === "audio") {
-      const preview = parsePackAudioPreview(raw.preview, options.baseUrl, `${prefix} "${id}"`);
+      const preview = parsePackAudioPreview(raw.preview, options.baseUrl, keyLabel);
       return {
         ...base,
         kind: "asset",
@@ -524,7 +590,7 @@ export function parsePackCard(
         ...duration,
       };
     }
-    const preview = parsePackVisualPreview(raw.preview, options.baseUrl, `${prefix} "${id}"`);
+    const preview = parsePackVisualPreview(raw.preview, options.baseUrl, keyLabel);
     return {
       ...base,
       kind: "asset",
@@ -536,31 +602,52 @@ export function parsePackCard(
   }
 
   if (raw.kind !== "offering") {
-    throw new Error(`${prefix} "${id}" has invalid kind "${String(raw.kind)}".`);
+    throw new Error(`${prefix}[${index}] has invalid kind "${String(raw.kind)}".`);
   }
+  const rawOfferingHint = typeof raw.package === "string" && typeof raw.offering === "string"
+    && raw.package.trim().length > 0 && raw.offering.trim().length > 0
+    ? `"${packOfferingCardKey(raw.package.trim(), raw.offering.trim())}"`
+    : `[${index}]`;
+  const cardLabel = `${prefix} ${rawOfferingHint}`;
   if (strict) {
     for (const key of Object.keys(raw)) {
       if (!allowedPackOfferingCardKeys.has(key)) {
-        throw new Error(`${prefix} "${id}" has unexpected field "${key}".`);
+        throw new Error(`${cardLabel} has unexpected field "${key}".`);
       }
     }
   }
   if (typeof raw.package !== "string" || raw.package.trim().length === 0) {
-    throw new Error(`${prefix} "${id}" requires a non-empty package.`);
+    throw new Error(`${cardLabel} requires a non-empty package.`);
   }
   const pkg = raw.package.trim();
-  assertNpmPackageName(pkg, `${prefix} "${id}".package`);
+  assertNpmPackageName(pkg, `${cardLabel}.package`);
   const parsedPkg = parsePackPackageName(pkg);
-  if (parsedPkg === undefined || parsedPkg.packId !== packId) {
-    throw new Error(`${prefix} "${id}" package "${pkg}" must belong to "@${packId}/*".`);
+  if (parsedPkg === undefined) {
+    throw new Error(`${cardLabel} package "${pkg}" must be a valid "@<packId>/<slug>" Pack component package.`);
   }
-  if (typeof raw.offering !== "string" || raw.offering.trim().length === 0) {
-    throw new Error(`${prefix} "${id}" requires a non-empty offering.`);
+  const rawPackId = raw.packId === undefined ? (options.defaultPackId ?? parsedPkg.packId) : raw.packId;
+  assertRemotePackId(rawPackId, `${cardLabel}.packId`);
+  const packId = rawPackId;
+  if (options.defaultPackId !== undefined && packId !== options.defaultPackId) {
+    throw new Error(`${cardLabel} packId "${packId}" must match display packId "${options.defaultPackId}".`);
+  }
+  if (parsedPkg.packId !== packId) {
+    throw new Error(`${cardLabel} package "${pkg}" must belong to "@${packId}/*".`);
+  }
+  if (typeof raw.offering !== "string" || raw.offering.trim().length === 0 || raw.offering.includes("#")) {
+    throw new Error(`${cardLabel} requires a non-empty offering without "#".`);
   }
   const offering = raw.offering.trim();
-  const preview = parsePackVisualPreview(raw.preview, options.baseUrl, `${prefix} "${id}"`);
+  const keyLabel = `${prefix} "${packOfferingCardKey(pkg, offering)}"`;
+  const title = parsePackLocalizedText(raw.title, `${keyLabel}.title`);
+  const description = raw.description === undefined
+    ? undefined
+    : parsePackLocalizedText(raw.description, `${keyLabel}.description`);
+  const preview = parsePackVisualPreview(raw.preview, options.baseUrl, keyLabel);
   return {
-    ...base,
+    packId,
+    title,
+    ...(description === undefined ? {} : { description }),
     kind: "offering",
     package: pkg,
     offering,
@@ -685,7 +772,7 @@ export function parsePackDisplay(
     throw new Error(`Pack display "${packId}" requires a cards array.`);
   }
   const cards: PackCard[] = [];
-  const seenCardIds = new Set<string>();
+  const seenCardKeys = new Set<string>();
   for (let i = 0; i < raw.cards.length; i += 1) {
     const card = parsePackCard(raw.cards[i], i, {
       ...(baseUrl === undefined ? {} : { baseUrl }),
@@ -693,10 +780,11 @@ export function parsePackDisplay(
       defaultPackId: packId,
       labelPrefix: `Pack display "${packId}" card`,
     });
-    if (seenCardIds.has(card.id)) {
-      throw new Error(`Pack display "${packId}" repeats card id "${card.id}".`);
+    const key = packCardKey(card);
+    if (seenCardKeys.has(key)) {
+      throw new Error(`Pack display "${packId}" repeats card target "${key}".`);
     }
-    seenCardIds.add(card.id);
+    seenCardKeys.add(key);
     cards.push(card);
   }
 

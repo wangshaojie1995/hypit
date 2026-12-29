@@ -465,14 +465,14 @@
 .nle-bin-tab-arrow.right {
   inset-inline-end: calc(var(--nle-bin-tab-right-inset) - var(--nle-bin-tab-arrow-width));
 }
-.nle-bin-body { --nle-bin-category-width: 104px; --nle-bin-card-width: 136px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.nle-bin-subpanel { display: grid; grid-template-columns: var(--nle-bin-category-width) minmax(0,1fr); flex: 1; min-height: 0; }
-.nle-bin-categories {
+.nle-bin-body { --nle-bin-section-width: 104px; --nle-bin-card-width: 136px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.nle-bin-subpanel { display: grid; grid-template-columns: var(--nle-bin-section-width) minmax(0,1fr); flex: 1; min-height: 0; }
+.nle-bin-sections {
   display: flex; flex-direction: column; gap: 2px;
   min-width: 0; padding: 8px 6px 8px 8px; border-inline-end: 1px solid var(--border-faint);
   overflow-y: auto; scrollbar-width: none;
 }
-.nle-bin-categories > :where(button, span) {
+.nle-bin-sections > :where(button, span) {
   position: relative;
   display: block; flex: none; box-sizing: border-box;
   width: 100%; padding: 5px 8px 5px 10px; border: 0; border-radius: var(--radius-sm);
@@ -482,7 +482,7 @@
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   transition: color .14s ease;
 }
-.nle-bin-categories > :where(button, span)::before {
+.nle-bin-sections > :where(button, span)::before {
   content: "";
   position: absolute;
   inset-inline-start: 0;
@@ -495,17 +495,17 @@
   opacity: 0;
   transition: opacity .14s ease, transform .16s var(--ease-soft);
 }
-.nle-bin-categories > button:hover:not([aria-current="page"]) { color: var(--nle-strong); }
-.nle-bin-categories > button:active:not([aria-current="page"]) { color: var(--nle-strong); }
-.nle-bin-categories > :is(button, span)[aria-current="page"] {
+.nle-bin-sections > button:hover:not([aria-current="page"]) { color: var(--nle-strong); }
+.nle-bin-sections > button:active:not([aria-current="page"]) { color: var(--nle-strong); }
+.nle-bin-sections > :is(button, span)[aria-current="page"] {
   background: transparent;
   color: var(--nle-strong); font-weight: 600;
 }
-.nle-bin-categories > :is(button, span)[aria-current="page"]::before {
+.nle-bin-sections > :is(button, span)[aria-current="page"]::before {
   opacity: 1;
   transform: translateY(-50%) scaleY(1);
 }
-.nle-bin-categories-divider {
+.nle-bin-sections-divider {
   flex: none;
   height: 1px;
   margin: 2px 4px;
@@ -733,8 +733,8 @@
 .dropdown-menu.library-context-menu { min-width: min(124px, var(--available-width)); }
 .library-context-menu .dropdown-item { white-space: nowrap; }
 .library-empty { font-size: var(--font-size-caption); color: var(--muted); }
-.nle-bin .project-library.library-editor { display: grid; width: 100%; max-width: 100%; gap: 0; padding: 0; grid-template-rows: 44px auto minmax(0,1fr); grid-template-areas: "categories toolbar" "categories heading" "categories grid"; }
-.library-editor > .nle-bin-categories { grid-area: categories; }
+.nle-bin .project-library.library-editor { display: grid; width: 100%; max-width: 100%; gap: 0; padding: 0; grid-template-rows: 44px auto minmax(0,1fr); grid-template-areas: "sections toolbar" "sections heading" "sections grid"; }
+.library-editor > .nle-bin-sections { grid-area: sections; }
 .library-editor .library-toolbar { grid-area: toolbar; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; }
 .library-editor .library-import { display: flex; flex: none; align-items: center; justify-content: center; white-space: nowrap; }
 .library-editor .library-search { box-sizing: border-box; overflow: hidden; }
@@ -1912,9 +1912,9 @@
   }
 }
 @container nle-bin (max-width: 280px) {
-  .nle-bin-body { --nle-bin-category-width: 72px; }
-  .nle-bin-categories { padding: 8px 4px 8px 6px; }
-  .nle-bin-categories > :where(button, span) { padding: 5px 4px 5px 8px; }
+  .nle-bin-body { --nle-bin-section-width: 72px; }
+  .nle-bin-sections { padding: 8px 4px 8px 6px; }
+  .nle-bin-sections > :where(button, span) { padding: 5px 4px 5px 8px; }
   .library-editor .library-toolbar { padding: 0 8px; gap: 4px; }
   .library-editor .library-import { padding-inline: 8px; }
   .library-toolbar .library-display-trigger { width: 26px; min-width: 26px; }

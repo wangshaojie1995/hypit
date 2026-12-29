@@ -20,7 +20,7 @@ In-flight Execution Invocations mirror into `ApplicationHost.jobs` (`kind: "invo
 syncs `https://cdn.hypit.ai/packs/v1/latest.json` via the shared CDN Channel Syncer (ETag `304`, SHA-256
 snapshot verification, atomic cache under `<HYPIT_CACHE_ROOT>/channels/packs/`), downloads single-archive
 `1 Pack = 1 .zip` packages with streaming progress in `ApplicationHost.jobs`, and performs pure-local
-idempotent batch adoption (`packs.adopt`, at optional Offering granularity) and starter-project creation
+idempotent batch adoption (`packs.adopt`, closing full component-package dependencies and companion assets) and starter-project creation
 (`packs.newProjectFromPack`). Use `HYPIT_PACKS_CATALOG_URL` to override the Pack catalog source.
 
 The Host stores per-protocol Agent model preferences in `application/settings.json` under `settings.defaultModels`.

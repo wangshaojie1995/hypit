@@ -15,7 +15,7 @@ Adjusts, Picture Transitions, Audio Buses, Audio Crossfades, Groups and explicit
 Component and Operator behavior. SVML stores package-owned behavior as an unversioned package symbol plus a closed JSON object.
 
 SVML expresses only document structure and runtime capability facts (Picture vs Audio domain, attachment kind,
-scope and exact time). Product shelf categories, subcategories, catalog cards and visual copy live strictly
+scope and exact time). Product shelf tabs, sections, catalog cards and visual copy live strictly
 downstream in Catalog/Studio layers and never appear in SVML.
 
 “Closed JSON” means JSON-compatible data with an object at its root. Nested objects, arrays, strings, finite numbers,

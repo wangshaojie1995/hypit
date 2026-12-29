@@ -9,8 +9,14 @@ import {
   parsePackManifest,
   parsePacksIndex,
 } from "../packages/application/src/node/packs/parse.ts";
+import { shelfTabIds } from "../packages/nle/src/session/shelf.ts";
 import { parseShelfSnapshot } from "../packages/nle/src/session/shelf-parse.ts";
-import { createNleStudioPackageBridge } from "../packages/nle/src/session/packages.ts";
+import {
+  createNleStudioPackageBridge,
+  nleStudioComponentOfferingKind,
+  nleStudioProcessOfferingKind,
+  nleStudioTransitionOfferingKind,
+} from "../packages/nle/src/session/packages.ts";
 import { resolvePackComponentEntry } from "../packages/application/src/node/packs/pack-component.ts";
 import {
   assertPackId,
@@ -20,12 +26,15 @@ import {
   maxPackIdLength,
   normalizePackAssetRelPath,
   packAssetAdoptedPath,
+  packAssetCardKey,
   packCardKey,
   packComponentAdoptedPath,
   packComponentPackageName,
   packDisplayFormat,
+  packOfferingCardKey,
   parsePackAudioPreview,
   parsePackCard,
+  parsePackCardKey,
   parsePackDisplay,
   parsePackId,
   parsePackPackageName,
@@ -41,12 +50,17 @@ import {
 import { readNleProject } from "../packages/nle/src/project.ts";
 import { collectNleProjectPackageSymbols } from "../packages/nle/src/references.ts";
 import { classifyProjectAssetFile } from "../packages/media/src/media-types.ts";
-import { bundledPackIds, bundledPackOfferings } from "virtual:bundled-pack-offerings";
+import {
+  bundledPackIds,
+  bundledPackOfferingDescriptors,
+  bundledPackOfferings,
+} from "virtual:bundled-pack-offerings";
 
 export {
   assertPackId,
   assertRemotePackId,
   bundledPackIds,
+  bundledPackOfferingDescriptors,
   bundledPackOfferings,
   classifyProjectAssetFile,
   collectNleProjectPackageSymbols,
@@ -59,12 +73,15 @@ export {
   maxPackIdLength,
   normalizePackAssetRelPath,
   packAssetAdoptedPath,
+  packAssetCardKey,
   packCardKey,
   packComponentAdoptedPath,
   packComponentPackageName,
   packDisplayFormat,
+  packOfferingCardKey,
   parsePackAudioPreview,
   parsePackCard,
+  parsePackCardKey,
   parsePackDisplay,
   parsePackId,
   parsePackManifest,
@@ -78,6 +95,7 @@ export {
   reservedPackNamespaces,
   resolvePackComponentEntry,
   resolvePackText,
+  shelfTabIds,
 };
 
 export const cdnPointerFormat = "hypit.cdn-pointer.v1";
@@ -408,32 +426,39 @@ export function validatePackDisplay(value, options = {}) {
   }
   if (requirePublicBlobPaths) {
     if (display.cover?.poster !== undefined) validatePublicBlobPath(display.cover.poster, `Pack display "${display.packId}".cover.poster`);
-    if (display.cover?.motion !== undefined) validatePublicBlobPath(display.cover.motion, `Pack display "${display.packId}".cover.motion`);
+    if (display.cover?.preview !== undefined) validatePublicBlobPath(display.cover.preview, `Pack display "${display.packId}".cover.preview`);
+    for (const video of display.videos ?? []) {
+      validatePublicBlobPath(video.src, `Pack display "${display.packId}".videos["${video.id}"].src`);
+      if (video.poster !== undefined) {
+        validatePublicBlobPath(video.poster, `Pack display "${display.packId}".videos["${video.id}"].poster`);
+      }
+    }
   }
   for (const card of display.cards) {
+    const cardKey = packCardKey(card);
     if (card.packId !== display.packId) {
-      throw new Error(`Pack display "${display.packId}" card "${card.id}" must belong to "${display.packId}", found "${card.packId}".`);
+      throw new Error(`Pack display "${display.packId}" card "${cardKey}" must belong to "${display.packId}", found "${card.packId}".`);
     }
     if (card.kind === "asset") {
       if (packAssets !== undefined && !packAssets.has(card.asset)) {
-        throw new Error(`Pack display "${display.packId}" asset card "${card.id}" references missing asset "${card.asset}".`);
+        throw new Error(`Pack display "${display.packId}" asset card "${cardKey}" references missing asset "${card.asset}".`);
       }
       if (requirePublicBlobPaths && card.preview !== undefined) {
         if (card.assetKind === "audio") {
-          if (card.preview.audio !== undefined) validatePublicBlobPath(card.preview.audio, `Pack display card "${card.id}".preview.audio`);
+          if (card.preview.audio !== undefined) validatePublicBlobPath(card.preview.audio, `Pack display card "${cardKey}".preview.audio`);
         } else {
-          if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Pack display card "${card.id}".preview.poster`);
-          if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Pack display card "${card.id}".preview.motion`);
+          if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Pack display card "${cardKey}".preview.poster`);
+          if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Pack display card "${cardKey}".preview.motion`);
         }
       }
     } else {
       if (requirePublicBlobPaths && card.preview !== undefined) {
-        if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Pack display card "${card.id}".preview.poster`);
-        if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Pack display card "${card.id}".preview.motion`);
+        if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Pack display card "${cardKey}".preview.poster`);
+        if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Pack display card "${cardKey}".preview.motion`);
       }
       const pkgOfferings = offeringsByPackage?.get(card.package);
       if (pkgOfferings !== undefined && !pkgOfferings.has(card.offering)) {
-        throw new Error(`Pack display "${display.packId}" card "${card.id}" references unknown offering "${card.offering}" on "${card.package}".`);
+        throw new Error(`Pack display "${display.packId}" card "${cardKey}" references unknown offering "${card.offering}" on "${card.package}".`);
       }
     }
   }
@@ -678,16 +703,74 @@ export function validateDiscoverCatalog(value, options = {}) {
 }
 
 /**
+ * Extract exported Offering descriptors (`{ id, kind, medium? }`) from any loaded `HypitPackageModule`.
+ * Used by `hypit-content` CI to cross-check `shelf/v1` Offering cards and tab placement against Pack packages.
+ */
+export function extractPackageOfferings(pkgModule) {
+  return (pkgModule?.catalog ?? []).map(entry => {
+    if (entry.kind === nleStudioComponentOfferingKind) {
+      return { id: entry.id, kind: "component" };
+    }
+    if (entry.kind === nleStudioProcessOfferingKind) {
+      const medium = entry.value?.medium;
+      return {
+        id: entry.id,
+        kind: "process",
+        ...(medium === "picture" || medium === "audio" ? { medium } : {}),
+      };
+    }
+    if (entry.kind === nleStudioTransitionOfferingKind) {
+      return { id: entry.id, kind: "transition" };
+    }
+    return { id: entry.id, kind: String(entry.kind ?? "unknown") };
+  });
+}
+
+/**
  * Extract exported Offering IDs from any loaded `HypitPackageModule`.
  * Used by `hypit-content` CI to cross-check `shelf/v1` Offering cards against Pack packages.
  */
 export function extractPackageOfferingIds(pkgModule) {
-  return (pkgModule?.catalog ?? []).map(entry => entry.id);
+  return extractPackageOfferings(pkgModule).map(entry => entry.id);
+}
+
+function assertOfferingAllowedInShelfTab(tabId, sectionId, cardKey, descriptor) {
+  if (tabId === "audio") {
+    if (descriptor.kind !== "process" || descriptor.medium !== "audio") {
+      throw new Error(
+        `Shelf tabs.audio.${sectionId} offering card "${cardKey}" must reference an audio process offering (found ${descriptor.kind}${descriptor.medium ? `:${descriptor.medium}` : ""}).`,
+      );
+    }
+    return;
+  }
+  if (tabId === "text" || tabId === "component") {
+    if (descriptor.kind !== "component") {
+      throw new Error(
+        `Shelf tabs.${tabId}.${sectionId} offering card "${cardKey}" must reference a component offering (found ${descriptor.kind}).`,
+      );
+    }
+    return;
+  }
+  if (tabId === "effect") {
+    if (descriptor.kind !== "process" || descriptor.medium !== "picture") {
+      throw new Error(
+        `Shelf tabs.effect.${sectionId} offering card "${cardKey}" must reference a picture process offering (found ${descriptor.kind}${descriptor.medium ? `:${descriptor.medium}` : ""}).`,
+      );
+    }
+    return;
+  }
+  if (tabId === "transition") {
+    if (descriptor.kind !== "transition") {
+      throw new Error(
+        `Shelf tabs.transition.${sectionId} offering card "${cardKey}" must reference a transition offering (found ${descriptor.kind}).`,
+      );
+    }
+  }
 }
 
 /**
  * Cross-check a parsed or raw `shelf/v1` snapshot against `packs/v1`, Pack `assets/` inventories,
- * package Offering IDs, declared subcategories, and public display blob paths.
+ * package Offering descriptors/IDs, tab-to-offering capability compatibility, and public display blob paths.
  */
 export function validateShelfCrossReferences(rawOrSnapshot, options = {}) {
   const snapshot = validateShelfSnapshot(rawOrSnapshot, options.baseUrl);
@@ -699,6 +782,12 @@ export function validateShelfCrossReferences(rawOrSnapshot, options = {}) {
   const offeringsByPackage = new Map(
     Object.entries(bundledPackOfferings).map(([pkg, ids]) => [pkg, new Set(ids)]),
   );
+  const descriptorsByPackage = new Map(
+    Object.entries(bundledPackOfferingDescriptors).map(([pkg, list]) => [
+      pkg,
+      new Map(list.map(entry => [entry.id, entry])),
+    ]),
+  );
   if (options.offeringsByPackage !== undefined) {
     const entries = options.offeringsByPackage instanceof Map
       ? options.offeringsByPackage.entries()
@@ -707,49 +796,63 @@ export function validateShelfCrossReferences(rawOrSnapshot, options = {}) {
       offeringsByPackage.set(pkg, ids instanceof Set ? ids : new Set(Array.isArray(ids) ? ids : Object.keys(ids)));
     }
   }
-
-  const declaredSubcatsByCategory = new Map();
-  for (const [category, list] of Object.entries(snapshot.subcategories)) {
-    declaredSubcatsByCategory.set(category, new Set((list ?? []).map(s => s.id)));
+  if (options.offeringDescriptorsByPackage !== undefined) {
+    const entries = options.offeringDescriptorsByPackage instanceof Map
+      ? options.offeringDescriptorsByPackage.entries()
+      : Object.entries(options.offeringDescriptorsByPackage);
+    for (const [pkg, list] of entries) {
+      const descMap = list instanceof Map
+        ? new Map(list.entries())
+        : new Map(list.map(entry => [entry.id, entry]));
+      descriptorsByPackage.set(pkg, descMap);
+      if (!offeringsByPackage.has(pkg)) {
+        offeringsByPackage.set(pkg, new Set(descMap.keys()));
+      }
+    }
   }
 
-  for (const card of snapshot.cards) {
+  for (const [cardKey, card] of Object.entries(snapshot.cards)) {
     if (knownPackIds !== undefined && !knownPackIds.has(card.packId)) {
-      throw new Error(`Shelf card "${card.id}" references unknown Pack "${card.packId}".`);
-    }
-    if (card.subcategories !== undefined) {
-      const allowed = declaredSubcatsByCategory.get(card.category);
-      for (const sub of card.subcategories) {
-        if (!allowed?.has(sub)) {
-          throw new Error(`Shelf card "${card.id}" references undeclared subcategory "${sub}" in category "${card.category}".`);
-        }
-      }
+      throw new Error(`Shelf card "${cardKey}" references unknown Pack "${card.packId}".`);
     }
 
     if (card.kind === "asset") {
       const packAssets = packAssetsByPackId?.get(card.packId);
       if (packAssets !== undefined && !packAssets.has(card.asset)) {
-        throw new Error(`Shelf asset card "${card.id}" references missing asset "${card.asset}" in Pack "${card.packId}".`);
+        throw new Error(`Shelf asset card "${cardKey}" references missing asset "${card.asset}" in Pack "${card.packId}".`);
       }
       if (requirePublicBlobPaths && card.preview !== undefined) {
         if (card.assetKind === "audio") {
-          if (card.preview.audio !== undefined) validatePublicBlobPath(card.preview.audio, `Shelf card "${card.id}".preview.audio`);
+          if (card.preview.audio !== undefined) validatePublicBlobPath(card.preview.audio, `Shelf card "${cardKey}".preview.audio`);
         } else {
-          if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Shelf card "${card.id}".preview.poster`);
-          if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Shelf card "${card.id}".preview.motion`);
+          if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Shelf card "${cardKey}".preview.poster`);
+          if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Shelf card "${cardKey}".preview.motion`);
         }
       }
       continue;
     }
 
     if (requirePublicBlobPaths && card.preview !== undefined) {
-      if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Shelf card "${card.id}".preview.poster`);
-      if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Shelf card "${card.id}".preview.motion`);
+      if (card.preview.poster !== undefined) validatePublicBlobPath(card.preview.poster, `Shelf card "${cardKey}".preview.poster`);
+      if (card.preview.motion !== undefined) validatePublicBlobPath(card.preview.motion, `Shelf card "${cardKey}".preview.motion`);
     }
 
     const pkgOfferings = offeringsByPackage.get(card.package);
     if (pkgOfferings !== undefined && !pkgOfferings.has(card.offering)) {
-      throw new Error(`Shelf card "${card.id}" references unknown offering "${card.offering}" on "${card.package}".`);
+      throw new Error(`Shelf card "${cardKey}" references unknown offering "${card.offering}" on "${card.package}".`);
+    }
+  }
+
+  for (const [tabId, sections] of Object.entries(snapshot.tabs)) {
+    for (const section of sections ?? []) {
+      for (const cardKey of section.cards) {
+        const card = snapshot.cards[cardKey];
+        if (card === undefined || card.kind !== "offering") continue;
+        const descriptor = descriptorsByPackage.get(card.package)?.get(card.offering);
+        if (descriptor !== undefined) {
+          assertOfferingAllowedInShelfTab(tabId, section.id, cardKey, descriptor);
+        }
+      }
     }
   }
 

@@ -322,7 +322,7 @@ function resolveInsideAssetsDir(packDir: string, relPath: string): { readonly ab
   return { absPath: candidate, cleanRelPath };
 }
 
-/** Product-neutral fallback inspector scanning standard `catalog()` offerings without product-specific contribution strings. */
+/** Product-neutral fallback inspector closing all dependencies and companion assets of the adopted package. */
 const defaultAdoptedPackageInspector: PackAdoptedPackageInspector = ({
   environment,
   packageName,
@@ -331,14 +331,12 @@ const defaultAdoptedPackageInspector: PackAdoptedPackageInspector = ({
   offering,
 }) => {
   const catalogEntries = environment.catalog().filter(entry => entry.package === packageName);
-  const matchingOfferings = offering === undefined
-    ? catalogEntries
-    : catalogEntries.filter(entry => entry.id === offering);
+  const offeringFound = offering === undefined ? undefined : catalogEntries.some(entry => entry.id === offering);
   const depOut: ExternalPackComponentReference[] = [];
   const seenDeps = new Set<string>();
   const assetsOut = new Set<string>();
 
-  for (const entry of matchingOfferings) {
+  for (const entry of catalogEntries) {
     const value = entry.value;
     if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
     const record = value as {
@@ -371,7 +369,7 @@ const defaultAdoptedPackageInspector: PackAdoptedPackageInspector = ({
   }
 
   return {
-    ...(offering === undefined ? {} : { offeringFound: matchingOfferings.length > 0 }),
+    ...(offeringFound === undefined ? {} : { offeringFound }),
     dependencyComponents: depOut,
     companionAssets: [...assetsOut],
   };
@@ -962,11 +960,8 @@ export function openNodeApplicationPacks(
         await input.project.components.refresh();
       }
 
-      // Step 1b: inspect adopted packages (at requested Offering granularity) for same-Pack / bundled-Pack dependencies.
-      const envAfterFirstRefresh = input.project.components.environment;
-      const loadedAfterFirstRefresh = new Set(envAfterFirstRefresh.packages());
+      // Step 1b: transitively close all same-Pack / bundled-Pack dependencies and companion assets of adopted packages.
       const adoptedComponentKeys = new Set(adoptedComponents.map(entry => `${entry.packId}/${entry.slug}`));
-      const depComponents: ExternalPackComponentReference[] = [];
       const companionAssetsByComponent: { readonly packId: string; readonly packageName: string; readonly assets: readonly string[] }[] = [];
 
       const collectPackageInspections = (
@@ -975,8 +970,9 @@ export function openNodeApplicationPacks(
         offerings: readonly string[] | undefined,
       ): readonly ExternalPackComponentReference[] => {
         const deps: ExternalPackComponentReference[] = [];
+        const seenLocalDeps = new Set<string>();
         const assets = new Set<string>();
-        const targets = offerings === undefined ? [undefined] : offerings;
+        const targets = offerings === undefined || offerings.length === 0 ? [undefined] : offerings;
         for (const offeringId of targets) {
           const inspected = inspectAdoptedPackage({
             environment: env,
@@ -993,7 +989,13 @@ export function openNodeApplicationPacks(
               message: `Local Pack "${comp.packId}" component "${comp.package}" does not export offering "${offeringId}".`,
             });
           }
-          for (const dep of inspected.dependencyComponents) deps.push(dep);
+          for (const dep of inspected.dependencyComponents) {
+            const depKey = `${dep.packId}/${dep.slug}`;
+            if (!seenLocalDeps.has(depKey)) {
+              seenLocalDeps.add(depKey);
+              deps.push(dep);
+            }
+          }
           for (const assetRel of inspected.companionAssets) assets.add(assetRel);
         }
         if (assets.size > 0) {
@@ -1006,20 +1008,26 @@ export function openNodeApplicationPacks(
         return deps;
       };
 
-      for (const comp of adoptedComponents) {
-        const requestedOfferings = requestedOfferingsByPkg.get(comp.package);
-        for (const dep of collectPackageInspections(envAfterFirstRefresh, comp, requestedOfferings)) {
-          const depKey = `${dep.packId}/${dep.slug}`;
-          const depPkgName = packComponentPackageName(dep.packId, dep.slug);
-          if (adoptedComponentKeys.has(depKey) || loadedAfterFirstRefresh.has(depPkgName)) continue;
-          adoptedComponentKeys.add(depKey);
-          depComponents.push(dep);
+      let inspectQueue: readonly AdoptedPackComponentEntry[] = [...adoptedComponents];
+      while (inspectQueue.length > 0) {
+        const env = input.project.components.environment;
+        const loadedPackagesNow = new Set(env.packages());
+        const nextDeps: ExternalPackComponentReference[] = [];
+        for (const comp of inspectQueue) {
+          const requestedOfferings = requestedOfferingsByPkg.get(comp.package);
+          requestedOfferingsByPkg.delete(comp.package);
+          for (const dep of collectPackageInspections(env, comp, requestedOfferings)) {
+            const depKey = `${dep.packId}/${dep.slug}`;
+            const depPkgName = packComponentPackageName(dep.packId, dep.slug);
+            if (adoptedComponentKeys.has(depKey) || loadedPackagesNow.has(depPkgName)) continue;
+            adoptedComponentKeys.add(depKey);
+            nextDeps.push(dep);
+          }
         }
-      }
+        if (nextDeps.length === 0) break;
 
-      if (depComponents.length > 0) {
         const missingDepPacks: string[] = [];
-        for (const dep of depComponents) {
+        for (const dep of nextDeps) {
           if (!localPacks.has(dep.packId)) {
             const pack = cache.get(dep.packId);
             if (pack === undefined) missingDepPacks.push(dep.packId);
@@ -1031,7 +1039,7 @@ export function openNodeApplicationPacks(
         }
         let anyDepWritten = false;
         const newlyAdoptedDeps: AdoptedPackComponentEntry[] = [];
-        for (const dep of depComponents) {
+        for (const dep of nextDeps) {
           const pack = localPacks.get(dep.packId)!;
           const entry = pack.components.find(c => c.slug === dep.slug);
           if (entry === undefined) {
@@ -1062,13 +1070,10 @@ export function openNodeApplicationPacks(
           newlyAdoptedDeps.push(depRecord);
         }
         const loadedNow = new Set(input.project.components.environment.packages());
-        if (anyDepWritten || depComponents.some(dep => !loadedNow.has(packComponentPackageName(dep.packId, dep.slug)))) {
+        if (anyDepWritten || nextDeps.some(dep => !loadedNow.has(packComponentPackageName(dep.packId, dep.slug)))) {
           await input.project.components.refresh();
         }
-        const envAfterDepRefresh = input.project.components.environment;
-        for (const depComp of newlyAdoptedDeps) {
-          collectPackageInspections(envAfterDepRefresh, depComp, undefined);
-        }
+        inspectQueue = newlyAdoptedDeps;
       }
 
       // Step 2: resolve companion assets collected from adopted components / Offerings.

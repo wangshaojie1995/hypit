@@ -250,7 +250,7 @@ export const packActions: readonly ActionDefinition[] = [
     mcpName: "pack_adopt",
     title: "Adopt Pack Components and Assets into Project",
     description:
-      "Idempotently copy one or more cached Pack components (into <project>/components/packs/<packId>/<slug>, closing required companion assets and dependencies at Offering granularity when specified) and/or Pack assets (into <project>/assets/packs/<packId>/<relPath>) without overwriting existing project files. Fails with pack-not-installed if any Pack is missing unless install=true.",
+      "Idempotently copy one or more cached Pack components (into <project>/components/packs/<packId>/<slug>, closing all required companion assets and transitive component dependencies of each adopted package) and/or Pack assets (into <project>/assets/packs/<packId>/<relPath>) without overwriting existing project files. Fails with pack-not-installed if any Pack is missing unless install=true.",
     domain: "pack",
     tier: "core",
     annotations: WRITE_OPEN_IDEMPOTENT,
@@ -259,7 +259,7 @@ export const packActions: readonly ActionDefinition[] = [
       packId: s.id("Source Pack ID when using component or asset shorthand (e.g. hypit.text, hypit.motion)."),
       project: s.string({ minLength: 1, description: "Target project directory path (defaults to nearest ancestor project)." }),
       component: s.string({ minLength: 1, description: "Component slug to adopt from packId (e.g. text-fine, challenge-kit)." }),
-      offering: s.string({ minLength: 1, description: "Optional Offering ID within component to scope companion asset and dependency adoption." }),
+      offering: s.string({ minLength: 1, description: "Optional Offering ID to verify exists inside the adopted component." }),
       asset: s.string({ minLength: 1, description: "Pack-relative asset path under assets/ to adopt from packId (e.g. sfx/whoosh.wav)." }),
       items: s.array(
         s.anyOf([

@@ -599,7 +599,7 @@ export function useCatalogAndMediaActions({
   const adoptShelfOffering = (card: StudioShelfOfferingCard) => {
     const parsed = parsePackPackageName(card.package);
     if (parsed === undefined) return;
-    const key = packCardKey(card.packId, card.id);
+    const key = packCardKey(card);
     void perform(async () => {
       setEnsuringKey(key);
       try {
@@ -676,7 +676,7 @@ export function useCatalogAndMediaActions({
   };
 
   const adoptShelfAsset = (card: StudioShelfAssetCard) => {
-    const key = packCardKey(card.packId, card.id);
+    const key = packCardKey(card);
     void perform(async () => {
       setEnsuringKey(key);
       try {

@@ -1,22 +1,15 @@
-import { classifyProjectAssetFile } from "@hypit/media";
 import {
-  assertNpmPackageName,
-  assertRemotePackId,
-  normalizePackAssetRelPath,
-  parsePackAudioPreview,
+  packCardKey,
+  parsePackCard,
   parsePackLocalizedText,
-  parsePackPackageName,
-  parsePackVisualPreview,
 } from "@hypit/project";
 import {
-  shelfAssetKinds,
-  shelfCardCategories,
   shelfFormat,
-  type ShelfAssetKind,
+  shelfTabIds,
   type ShelfCard,
-  type ShelfCardCategory,
+  type ShelfSection,
   type ShelfSnapshot,
-  type ShelfSubcategoryEntry,
+  type ShelfTabId,
 } from "./shelf.js";
 
 export type ParseShelfOptions = {
@@ -27,36 +20,15 @@ export type ParseShelfOptions = {
 const allowedSnapshotKeys = new Set([
   "format",
   "updatedAt",
-  "subcategories",
+  "cards",
+  "tabs",
+]);
+const allowedSectionKeys = new Set([
+  "id",
+  "label",
   "cards",
 ]);
-const validCategories = new Set<string>(shelfCardCategories);
-const validAssetKinds = new Set<string>(shelfAssetKinds);
-const allowedOfferingCardKeys = new Set([
-  "id",
-  "packId",
-  "category",
-  "subcategories",
-  "title",
-  "description",
-  "kind",
-  "package",
-  "offering",
-  "preview",
-]);
-const allowedAssetCardKeys = new Set([
-  "id",
-  "packId",
-  "category",
-  "subcategories",
-  "title",
-  "description",
-  "kind",
-  "asset",
-  "assetKind",
-  "durationSeconds",
-  "preview",
-]);
+const validTabIds = new Set<string>(shelfTabIds);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -68,130 +40,23 @@ function isIsoUtcTimestamp(value: unknown): value is string {
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
 }
 
-function cardIdHint(raw: unknown, index: number): string {
-  if (isPlainObject(raw) && typeof raw.id === "string" && raw.id.trim().length > 0) {
-    return raw.id.trim();
-  }
-  return `cards[${index}]`;
-}
-
-function parseShelfCard(raw: unknown, index: number, baseUrl: string | undefined, strict: boolean): ShelfCard {
-  if (!isPlainObject(raw)) {
-    throw new Error(`Shelf card[${index}] must be an object.`);
-  }
-  if (typeof raw.id !== "string" || raw.id.trim().length === 0) {
-    throw new Error(`Shelf card[${index}] requires a non-empty id.`);
-  }
-  const id = raw.id.trim();
-  assertRemotePackId(raw.packId, `Shelf card "${id}".packId`);
-  const packId = raw.packId;
-  if (typeof raw.category !== "string" || !validCategories.has(raw.category)) {
-    throw new Error(`Shelf card "${id}" has invalid category "${String(raw.category)}".`);
-  }
-  const category = raw.category as ShelfCardCategory;
-  const title = parsePackLocalizedText(raw.title, `Shelf card "${id}".title`);
-  const description = raw.description === undefined
-    ? undefined
-    : parsePackLocalizedText(raw.description, `Shelf card "${id}".description`);
-  const subcategories = Array.isArray(raw.subcategories)
-    ? raw.subcategories.filter((s): s is string => typeof s === "string" && s.trim().length > 0).map(s => s.trim())
-    : undefined;
-
-  const base = {
-    id,
-    packId,
-    category,
-    title,
-    ...(description === undefined ? {} : { description }),
-    ...(subcategories === undefined || subcategories.length === 0 ? {} : { subcategories }),
-  };
-
-  if (raw.kind === "asset") {
-    if (strict) {
-      for (const key of Object.keys(raw)) {
-        if (!allowedAssetCardKeys.has(key)) {
-          throw new Error(`Shelf asset card "${id}" has unexpected field "${key}".`);
-        }
-      }
+function tabPlacementError(tabId: ShelfTabId, sectionId: string, cardKey: string, card: ShelfCard): string | undefined {
+  if (tabId === "assets") {
+    if (card.kind !== "asset" || (card.assetKind !== "video" && card.assetKind !== "image")) {
+      return `Shelf tabs.assets.${sectionId} card "${cardKey}" must be a visual asset card (video or image).`;
     }
-    const asset = normalizePackAssetRelPath(raw.asset, `Shelf asset card "${id}".asset`);
-    const inferred = classifyProjectAssetFile(asset)?.kind;
-    const rawKind = typeof raw.assetKind === "string" ? raw.assetKind : inferred;
-    if (typeof rawKind !== "string" || !validAssetKinds.has(rawKind)) {
-      throw new Error(`Shelf asset card "${id}" assetKind must be video, image, or audio (got "${String(rawKind)}").`);
+    return undefined;
+  }
+  if (tabId === "audio") {
+    if (card.kind === "asset" && card.assetKind !== "audio") {
+      return `Shelf tabs.audio.${sectionId} card "${cardKey}" must be an audio asset card or an offering card.`;
     }
-    const assetKind = rawKind as ShelfAssetKind;
-    if (category === "asset" && assetKind === "audio") {
-      throw new Error(`Shelf audio asset card "${id}" must use category "audio", not "asset".`);
-    }
-    if (category === "audio" && assetKind !== "audio") {
-      throw new Error(`Shelf card "${id}" in category "audio" must have assetKind "audio".`);
-    }
-    if (category !== "asset" && category !== "audio") {
-      throw new Error(`Shelf asset card "${id}" cannot belong to category "${category}".`);
-    }
-    const duration = typeof raw.durationSeconds === "number" && Number.isFinite(raw.durationSeconds) && raw.durationSeconds >= 0
-      ? { durationSeconds: raw.durationSeconds }
-      : {};
-    if (assetKind === "audio") {
-      const preview = parsePackAudioPreview(raw.preview, baseUrl, `Shelf audio asset card "${id}"`);
-      return {
-        ...base,
-        kind: "asset",
-        asset,
-        assetKind: "audio",
-        ...(preview === undefined ? {} : { preview }),
-        ...duration,
-      };
-    }
-    const preview = parsePackVisualPreview(raw.preview, baseUrl, `Shelf visual asset card "${id}"`);
-    return {
-      ...base,
-      kind: "asset",
-      asset,
-      assetKind,
-      ...(preview === undefined ? {} : { preview }),
-      ...duration,
-    };
+    return undefined;
   }
-
-  if (raw.kind !== "offering") {
-    throw new Error(`Shelf card "${id}" has invalid kind "${String(raw.kind)}".`);
+  if (card.kind !== "offering") {
+    return `Shelf tabs.${tabId}.${sectionId} card "${cardKey}" must be an offering card.`;
   }
-  if (strict) {
-    for (const key of Object.keys(raw)) {
-      if (!allowedOfferingCardKeys.has(key)) {
-        throw new Error(`Shelf offering card "${id}" has unexpected field "${key}".`);
-      }
-    }
-  }
-  if (category === "asset" || category === "audio") {
-    throw new Error(`Shelf offering card "${id}" cannot belong to media category "${category}".`);
-  }
-  if (typeof raw.package !== "string" || raw.package.trim().length === 0) {
-    throw new Error(`Shelf offering card "${id}" requires a non-empty package.`);
-  }
-  const pkg = raw.package.trim();
-  assertNpmPackageName(pkg, `Shelf offering card "${id}".package`);
-  const parsedPkg = parsePackPackageName(pkg);
-  if (parsedPkg === undefined || parsedPkg.packId !== packId) {
-    throw new Error(
-      `Shelf offering card "${id}" package "${pkg}" must belong to "@${packId}/*".`,
-    );
-  }
-  if (typeof raw.offering !== "string" || raw.offering.trim().length === 0) {
-    throw new Error(`Shelf offering card "${id}" requires a non-empty offering.`);
-  }
-  const offering = raw.offering.trim();
-  const preview = parsePackVisualPreview(raw.preview, baseUrl, `Shelf offering card "${id}"`);
-
-  return {
-    ...base,
-    kind: "offering",
-    package: pkg,
-    offering,
-    ...(preview === undefined ? {} : { preview }),
-  };
+  return undefined;
 }
 
 /** Parse a `shelf/v1` snapshot (`hypit.shelf.v1`). */
@@ -221,75 +86,163 @@ export function parseShelfSnapshot(
     }
     updatedAt = raw.updatedAt;
   }
-  const subcategories: Partial<Record<ShelfCardCategory, readonly ShelfSubcategoryEntry[]>> = {};
-  if (raw.subcategories !== undefined) {
-    if (!isPlainObject(raw.subcategories)) {
-      throw new Error("Shelf snapshot subcategories must be an object.");
+
+  if (!isPlainObject(raw.cards)) {
+    throw new Error("Shelf snapshot requires a cards object.");
+  }
+  const cardsByKey = new Map<string, ShelfCard>();
+  const cardEntries = Object.entries(raw.cards);
+  for (let i = 0; i < cardEntries.length; i += 1) {
+    const [rawKey, rawCard] = cardEntries[i]!;
+    try {
+      const card = parsePackCard(rawCard, i, {
+        ...(baseUrl === undefined ? {} : { baseUrl }),
+        strict,
+        labelPrefix: "Shelf card",
+      });
+      const canonicalKey = packCardKey(card);
+      if (rawKey !== canonicalKey) {
+        throw new Error(`Shelf card key "${rawKey}" does not match canonical target key "${canonicalKey}".`);
+      }
+      cardsByKey.set(canonicalKey, card);
+    } catch (error) {
+      if (strict) throw error;
+      options.onWarning?.(
+        `Skipped shelf card "${rawKey}": ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
-    for (const [category, list] of Object.entries(raw.subcategories)) {
-      if (!validCategories.has(category)) {
-        const message = `Shelf snapshot subcategories references unknown category "${category}".`;
+  }
+
+  if (!isPlainObject(raw.tabs)) {
+    throw new Error("Shelf snapshot requires a tabs object.");
+  }
+  const tabs: Partial<Record<ShelfTabId, readonly ShelfSection[]>> = {};
+  const referencedKeys = new Set<string>();
+
+  for (const [rawTabId, rawSections] of Object.entries(raw.tabs)) {
+    if (!validTabIds.has(rawTabId)) {
+      const message = `Shelf snapshot tabs references unknown tab "${rawTabId}".`;
+      if (strict) throw new Error(message);
+      options.onWarning?.(`Skipped ${message}`);
+      continue;
+    }
+    const tabId = rawTabId as ShelfTabId;
+    if (!Array.isArray(rawSections)) {
+      const message = `Shelf snapshot tabs.${tabId} must be an array.`;
+      if (strict) throw new Error(message);
+      options.onWarning?.(`Skipped ${message}`);
+      continue;
+    }
+    const parsedSections: ShelfSection[] = [];
+    const seenSectionIds = new Set<string>();
+
+    for (let s = 0; s < rawSections.length; s += 1) {
+      const rawSection = rawSections[s];
+      if (!isPlainObject(rawSection) || typeof rawSection.id !== "string" || rawSection.id.trim().length === 0) {
+        const message = `Shelf snapshot tabs.${tabId}[${s}] must be an object with a non-empty id.`;
         if (strict) throw new Error(message);
         options.onWarning?.(`Skipped ${message}`);
         continue;
       }
-      if (!Array.isArray(list)) {
-        const message = `Shelf snapshot subcategories.${category} must be an array.`;
+      const sectionId = rawSection.id.trim();
+      if (strict) {
+        for (const key of Object.keys(rawSection)) {
+          if (!allowedSectionKeys.has(key)) {
+            throw new Error(`Shelf tabs.${tabId}.${sectionId} has unexpected field "${key}".`);
+          }
+        }
+      }
+      if (seenSectionIds.has(sectionId)) {
+        const message = `Shelf snapshot tabs.${tabId} repeats section id "${sectionId}".`;
         if (strict) throw new Error(message);
         options.onWarning?.(`Skipped ${message}`);
         continue;
       }
-      const parsedSubs: ShelfSubcategoryEntry[] = [];
-      for (const entry of list) {
-        if (!isPlainObject(entry) || typeof entry.id !== "string" || entry.id.trim().length === 0) {
-          const message = `Shelf snapshot subcategories.${category} contains invalid entry.`;
+      let label: ShelfSection["label"];
+      try {
+        label = parsePackLocalizedText(rawSection.label, `Shelf tabs.${tabId}.${sectionId}.label`);
+      } catch (error) {
+        if (strict) throw error;
+        options.onWarning?.(
+          `Skipped shelf section "${tabId}.${sectionId}": ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
+      if (!Array.isArray(rawSection.cards)) {
+        const message = `Shelf tabs.${tabId}.${sectionId}.cards must be an array.`;
+        if (strict) throw new Error(message);
+        options.onWarning?.(`Skipped ${message}`);
+        continue;
+      }
+      const sectionCards: string[] = [];
+      const seenInSection = new Set<string>();
+      for (let c = 0; c < rawSection.cards.length; c += 1) {
+        const rawCardKey = rawSection.cards[c];
+        if (typeof rawCardKey !== "string" || rawCardKey.length === 0 || rawCardKey.trim() !== rawCardKey) {
+          const message = `Shelf tabs.${tabId}.${sectionId}.cards[${c}] must be a non-empty canonical card key.`;
           if (strict) throw new Error(message);
           options.onWarning?.(`Skipped ${message}`);
           continue;
         }
-        try {
-          parsedSubs.push({
-            id: entry.id.trim(),
-            label: parsePackLocalizedText(entry.label, `Shelf subcategories.${category}.${entry.id}`),
-          });
-        } catch (error) {
-          if (strict) throw error;
-          options.onWarning?.(
-            `Skipped shelf subcategory "${category}.${entry.id.trim()}": ${error instanceof Error ? error.message : String(error)}`,
-          );
+        if (seenInSection.has(rawCardKey)) {
+          const message = `Shelf tabs.${tabId}.${sectionId} repeats card "${rawCardKey}".`;
+          if (strict) throw new Error(message);
+          options.onWarning?.(`Skipped ${message}`);
+          continue;
         }
+        const card = cardsByKey.get(rawCardKey);
+        if (card === undefined) {
+          const message = `Shelf tabs.${tabId}.${sectionId} references unknown card "${rawCardKey}".`;
+          if (strict) throw new Error(message);
+          options.onWarning?.(`Skipped ${message}`);
+          continue;
+        }
+        const placementError = tabPlacementError(tabId, sectionId, rawCardKey, card);
+        if (placementError !== undefined) {
+          if (strict) throw new Error(placementError);
+          options.onWarning?.(`Skipped ${placementError}`);
+          continue;
+        }
+        seenInSection.add(rawCardKey);
+        sectionCards.push(rawCardKey);
+        referencedKeys.add(rawCardKey);
       }
-      if (parsedSubs.length > 0) {
-        subcategories[category as ShelfCardCategory] = parsedSubs;
+      if (sectionCards.length === 0) {
+        const message = `Shelf tabs.${tabId}.${sectionId} must reference at least one card.`;
+        if (strict) throw new Error(message);
+        options.onWarning?.(`Skipped ${message}`);
+        continue;
       }
+      seenSectionIds.add(sectionId);
+      parsedSections.push({
+        id: sectionId,
+        label,
+        cards: sectionCards,
+      });
+    }
+
+    if (parsedSections.length > 0) {
+      tabs[tabId] = parsedSections;
+    } else if (strict && rawSections.length === 0) {
+      throw new Error(`Shelf snapshot tabs.${tabId} must contain at least one section.`);
     }
   }
 
-  if (!Array.isArray(raw.cards)) {
-    throw new Error("Shelf snapshot requires a cards array.");
-  }
-  const cards: ShelfCard[] = [];
-  const seenCardIds = new Set<string>();
-  for (let i = 0; i < raw.cards.length; i += 1) {
-    try {
-      const card = parseShelfCard(raw.cards[i], i, baseUrl, strict);
-      if (seenCardIds.has(card.id)) {
-        throw new Error(`Shelf snapshot repeats card id "${card.id}".`);
-      }
-      seenCardIds.add(card.id);
-      cards.push(card);
-    } catch (error) {
-      if (strict) throw error;
-      options.onWarning?.(
-        `Skipped shelf card ${cardIdHint(raw.cards[i], i)}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+  const cards: Record<string, ShelfCard> = {};
+  for (const [cardKey, card] of cardsByKey) {
+    if (!referencedKeys.has(cardKey)) {
+      const message = `Shelf card "${cardKey}" is not referenced by any tab section.`;
+      if (strict) throw new Error(message);
+      options.onWarning?.(`Skipped ${message}`);
+      continue;
     }
+    cards[cardKey] = card;
   }
 
   return {
     format: shelfFormat,
     ...(updatedAt === undefined ? {} : { updatedAt }),
-    subcategories,
     cards,
+    tabs,
   };
 }

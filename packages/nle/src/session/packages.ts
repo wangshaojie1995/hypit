@@ -386,8 +386,8 @@ export function createNleStudioPackageBridge(
 
 /**
  * Product-supplied Pack adoption inspector for NLE packages.
- * Extracts offering-scoped companion assets (`offering.assets` + backing symbol `declaredAssetSlots`)
- * and same-Pack or bundled-Pack dependency components without leaking NLE contribution names into `@hypit/application`.
+ * Always closes all same-Pack/bundled-Pack dependency components and companion assets across the entire adopted package
+ * (while verifying `offeringFound` when an explicit `offering` assertion was supplied).
  */
 export const extractNleAdoptedPackageDependencies: PackAdoptedPackageInspector = ({
   environment,
@@ -397,16 +397,13 @@ export const extractNleAdoptedPackageDependencies: PackAdoptedPackageInspector =
   offering,
 }) => {
   const catalogEntries = environment.catalog().filter(entry => entry.package === packageName);
-  const matchingOfferings = offering === undefined
-    ? catalogEntries
-    : catalogEntries.filter(entry => entry.id === offering);
+  const offeringFound = offering === undefined ? undefined : catalogEntries.some(entry => entry.id === offering);
 
   const dependencyComponents: ExternalPackComponentReference[] = [];
   const seenDeps = new Set<string>();
   const companionAssets = new Set<string>();
-  const activeSymbols = new Set<string>();
 
-  for (const entry of matchingOfferings) {
+  for (const entry of catalogEntries) {
     const value = entry.value;
     if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
     const rec = value as {
@@ -420,7 +417,6 @@ export const extractNleAdoptedPackageDependencies: PackAdoptedPackageInspector =
         ? rec.operator
         : (rec.component ?? rec.operator);
     if (typeof symRef?.package === "string" && typeof symRef?.symbol === "string") {
-      activeSymbols.add(`${symRef.package}#${symRef.symbol}`);
       if (symRef.package !== packageName) {
         const parsed = parsePackPackageName(symRef.package);
         if (parsed !== undefined && (parsed.packId === ownerPackId || allowedDependencyPackIds.has(parsed.packId))) {
@@ -445,31 +441,23 @@ export const extractNleAdoptedPackageDependencies: PackAdoptedPackageInspector =
     if (contrib.package !== packageName) continue;
     const value = contrib.value as {
       readonly components?: readonly {
-        readonly component?: { readonly package?: unknown; readonly symbol?: unknown };
         readonly declaredAssetSlots?: readonly { readonly defaultAsset?: unknown }[];
       }[];
       readonly operators?: readonly {
-        readonly operator?: { readonly package?: unknown; readonly symbol?: unknown };
         readonly declaredAssetSlots?: readonly { readonly defaultAsset?: unknown }[];
       }[];
       readonly transitions?: readonly {
-        readonly operator?: { readonly package?: unknown; readonly symbol?: unknown };
         readonly declaredAssetSlots?: readonly { readonly defaultAsset?: unknown }[];
       }[];
     } | undefined;
 
     const collectGroup = (
       items: readonly {
-        readonly ref?: { readonly package?: unknown; readonly symbol?: unknown } | undefined;
-        readonly slots?: readonly { readonly defaultAsset?: unknown }[] | undefined;
+        readonly declaredAssetSlots?: readonly { readonly defaultAsset?: unknown }[] | undefined;
       }[],
     ) => {
       for (const item of items) {
-        if (offering !== undefined) {
-          if (typeof item.ref?.package !== "string" || typeof item.ref?.symbol !== "string") continue;
-          if (!activeSymbols.has(`${item.ref.package}#${item.ref.symbol}`)) continue;
-        }
-        for (const slot of item.slots ?? []) {
+        for (const slot of item.declaredAssetSlots ?? []) {
           if (typeof slot?.defaultAsset === "string" && slot.defaultAsset.trim().length > 0) {
             companionAssets.add(slot.defaultAsset.trim());
           }
@@ -477,13 +465,13 @@ export const extractNleAdoptedPackageDependencies: PackAdoptedPackageInspector =
       }
     };
 
-    collectGroup((value?.components ?? []).map(item => ({ ref: item.component, slots: item.declaredAssetSlots })));
-    collectGroup((value?.operators ?? []).map(item => ({ ref: item.operator, slots: item.declaredAssetSlots })));
-    collectGroup((value?.transitions ?? []).map(item => ({ ref: item.operator, slots: item.declaredAssetSlots })));
+    collectGroup(value?.components ?? []);
+    collectGroup(value?.operators ?? []);
+    collectGroup(value?.transitions ?? []);
   }
 
   return {
-    ...(offering === undefined ? {} : { offeringFound: matchingOfferings.length > 0 }),
+    ...(offeringFound === undefined ? {} : { offeringFound }),
     dependencyComponents,
     companionAssets: [...companionAssets],
   };

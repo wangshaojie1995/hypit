@@ -27,8 +27,10 @@ import { EditorDialog } from "./EditorDialog.js";
 import { LibraryDisplayOptions } from "./LibraryDisplayOptions.js";
 import { arrangeLibraryItems, filterLibraryFolders, libraryMediaType, type LibraryFilter, type LibrarySort } from "./library-media.js";
 import { useMarqueeSelection } from "./useMarqueeSelection.js";
+import { isLocalComponentPackage } from "@hypit/project";
 import {
   packCardKey,
+  packOfferingCardKey,
   resolvePackText,
   useNleClient,
   type StudioShelfAssetCard,
@@ -183,7 +185,7 @@ function BinCard({
   return <article {...rootProps}>{content}</article>;
 }
 
-function BinCategories({ choices, current, onSelect, dividerAfter }: {
+function BinSections({ choices, current, onSelect, dividerAfter }: {
   readonly choices: readonly { readonly id: string; readonly label: string }[];
   readonly current: string;
   readonly onSelect?: ((id: string) => void) | undefined;
@@ -194,7 +196,7 @@ function BinCategories({ choices, current, onSelect, dividerAfter }: {
     element.title = element.scrollWidth > element.clientWidth ? label : "";
   };
 
-  return <nav className="nle-bin-categories" aria-label={t("bin.categoriesAria")}>
+  return <nav className="nle-bin-sections" aria-label={t("bin.sectionsAria")}>
     {choices.map(({ id, label }) => (
       <Fragment key={id}>
         {onSelect === undefined
@@ -204,19 +206,30 @@ function BinCategories({ choices, current, onSelect, dividerAfter }: {
               onPointerEnter={event => syncOverflowTitle(event.currentTarget, label)}
               onFocus={event => syncOverflowTitle(event.currentTarget, label)}
               onClick={() => onSelect(id)}>{label}</button>}
-        {dividerAfter === id && <div className="nle-bin-categories-divider" aria-hidden="true"/>}
+        {dividerAfter === id && <div className="nle-bin-sections-divider" aria-hidden="true"/>}
       </Fragment>
     ))}
   </nav>;
 }
 
-const defaultCategoryLabelKeys: Readonly<Record<StudioCatalogTab, NleMessageKey>> = {
+const defaultTabLabelKeys: Readonly<Record<StudioCatalogTab, NleMessageKey>> = {
   audio: "bin.tab.audio",
   component: "bin.tab.component",
   text: "bin.tab.text",
   effect: "bin.tab.effect",
   transition: "bin.tab.transition",
 };
+
+function catalogEntryTab(entry: NleStudioCatalogEntry): StudioCatalogTab {
+  switch (entry.kind) {
+    case "component":
+      return entry.timeline === "text" ? "text" : "component";
+    case "process":
+      return entry.medium === "audio" ? "audio" : "effect";
+    case "transition":
+      return "transition";
+  }
+}
 
 function useSectionScrollSpy(
   containerRef: RefObject<HTMLDivElement | null>,
@@ -299,11 +312,11 @@ function CatalogMotionPreview({ source }: { readonly source: string }) {
     onPlaying={() => setPlaying(true)} onError={() => setPlaying(false)}/>;
 }
 
-type ShelfOfferingCardItem = {
+type OfferingCardItem = {
   readonly key: string;
-  readonly card: StudioShelfOfferingCard;
   readonly title: string;
-  readonly subcategories: readonly string[];
+  readonly description?: string;
+  readonly shelfCard?: StudioShelfOfferingCard;
   readonly ready: boolean;
   readonly adopted: boolean;
   readonly incompatible: boolean;
@@ -314,17 +327,19 @@ function buildShelfOfferingCardItem(
   card: StudioShelfOfferingCard,
   activeByOffering: ReadonlyMap<string, NleStudioCatalogEntry>,
   locale: string,
-): ShelfOfferingCardItem {
-  const adoptedEntry = activeByOffering.get(`${card.package}#${card.offering}`);
+): OfferingCardItem {
+  const key = packCardKey(card);
+  const adoptedEntry = activeByOffering.get(key);
   const adopted = adoptedEntry !== undefined;
   const ready = card.ready || adopted;
   const incompatible = card.incompatible === true && !adopted;
   const title = resolvePackText(card.title, locale) || adoptedEntry?.title || card.offering;
+  const description = card.description === undefined ? undefined : resolvePackText(card.description, locale);
   return {
-    key: packCardKey(card.packId, card.id),
-    card,
+    key,
     title,
-    subcategories: card.subcategories ?? [],
+    ...(description === undefined ? {} : { description }),
+    shelfCard: card,
     ready,
     adopted,
     incompatible,
@@ -332,8 +347,20 @@ function buildShelfOfferingCardItem(
   };
 }
 
-function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, installingPacks, installingPackJobs, onBeginDrag, onActivate, onAdopt, onDownload, onCancelInstall }: {
-  readonly item: ShelfOfferingCardItem;
+function buildProjectOfferingCardItem(entry: NleStudioCatalogEntry): OfferingCardItem {
+  return {
+    key: packOfferingCardKey(entry.package, entry.offering),
+    title: entry.title || entry.offering,
+    ready: true,
+    adopted: true,
+    incompatible: false,
+    adoptedEntry: entry,
+  };
+}
+
+function OfferingCard({ tab, item, disabled, processSignals, ensuringKey, installingPacks, installingPackJobs, onBeginDrag, onActivate, onAdopt, onDownload, onCancelInstall }: {
+  readonly tab: StudioCatalogTab;
+  readonly item: OfferingCardItem;
   readonly disabled: boolean;
   readonly processSignals: ProcessSignals | undefined;
   readonly ensuringKey: string | undefined;
@@ -347,8 +374,9 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
 }) {
   const t = useNleT();
   const client = useNleClient();
-  const locale = useLocale();
   const entry = item.adoptedEntry;
+  const shelfCard = item.shelfCard;
+  const packId = shelfCard?.packId;
   const isProcess = entry?.kind === "process";
   const medium = isProcess ? entry.medium : "picture";
   const scopes = isProcess ? entry.scopes : [];
@@ -366,12 +394,12 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
   const canApplyProcess = canAdjust || canApplyItem || canApplyStack || canApplyTrack || canApplyBus;
   const incompatible = item.incompatible;
   const unavailable = disabled || incompatible || (item.adopted && isProcess && !canApplyProcess);
-  const activeJob = !item.ready ? installingPackJobs?.get(item.card.packId) : undefined;
-  const downloading = !item.ready && (installingPacks?.has(item.card.packId) === true || activeJob !== undefined);
+  const activeJob = !item.ready && packId !== undefined ? installingPackJobs?.get(packId) : undefined;
+  const downloading = !item.ready && packId !== undefined && (installingPacks?.has(packId) === true || activeJob !== undefined);
   const loading = ensuringKey === item.key || downloading;
   const downloadPercent = Math.round((activeJob?.progress ?? 0) * 100);
-  const canCancelDownload = downloading && activeJob?.cancellable === true && activeJob.status === "running" && onCancelInstall !== undefined;
-  const description = item.card.description === undefined ? undefined : resolvePackText(item.card.description, locale);
+  const canCancelDownload = downloading && packId !== undefined && activeJob?.cancellable === true && activeJob.status === "running" && onCancelInstall !== undefined;
+  const description = item.description;
 
   const fallbackIconKey = (() => {
     if (entry !== undefined) {
@@ -384,12 +412,11 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
           return "transition";
       }
     }
-    switch (item.card.category) {
+    switch (tab) {
       case "text": return "text";
       case "effect": return "effect";
       case "transition": return "transition";
-      case "audio": return "audio";
-      case "asset": return "assets";
+      case "audio": return "audioEffect";
       default: return "component";
     }
   })();
@@ -397,8 +424,8 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
   const [readyPoster, setReadyPoster] = useState<string>();
   const [hovered, setHovered] = useState(false);
   const [playMotion, setPlayMotion] = useState(false);
-  const poster = item.card.preview?.poster;
-  const motion = item.card.preview?.motion;
+  const poster = shelfCard?.preview?.poster;
+  const motion = shelfCard?.preview?.motion;
   useEffect(() => {
     if (!hovered || motion === undefined) return;
     const timer = window.setTimeout(() => setPlayMotion(true), 140);
@@ -412,11 +439,11 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
   const invoke = () => {
     if (loading || unavailable || incompatible) return;
     if (!item.ready) {
-      onDownload?.(item.card);
+      if (shelfCard !== undefined) onDownload?.(shelfCard);
       return;
     }
     if (entry === undefined) {
-      onAdopt?.(item.card);
+      if (shelfCard !== undefined) onAdopt?.(shelfCard);
       return;
     }
     onActivate(entry);
@@ -466,8 +493,8 @@ function ShelfOfferingCard({ item, disabled, processSignals, ensuringKey, instal
       cancellable: canCancelDownload,
       disabled: unavailable || (loading && !canCancelDownload),
       onClick: () => {
-        if (canCancelDownload) {
-          onCancelInstall(item.card.packId);
+        if (canCancelDownload && packId !== undefined) {
+          onCancelInstall(packId);
           return;
         }
         invoke();
@@ -529,7 +556,7 @@ function ShelfAssetCard({
   const t = useNleT();
   const client = useNleClient();
   const locale = useLocale();
-  const cardKey = packCardKey(card.packId, card.id);
+  const cardKey = packCardKey(card);
   const adopted = findAdoptedPackAsset(media.entries, card.packId, card.asset);
   const adoptedAvailable = adopted !== undefined && adopted.state === "available";
   const ready = card.ready || adoptedAvailable;
@@ -668,18 +695,18 @@ function ShelfAssetCard({
   />;
 }
 
-type ShelfBrowserItem =
-  | { readonly kind: "offering"; readonly key: string; readonly title: string; readonly subcategories: readonly string[]; readonly item: ShelfOfferingCardItem }
-  | { readonly kind: "asset"; readonly key: string; readonly title: string; readonly subcategories: readonly string[]; readonly card: StudioShelfAssetCard };
+type BrowserItem =
+  | { readonly kind: "offering"; readonly key: string; readonly item: OfferingCardItem }
+  | { readonly kind: "asset"; readonly key: string; readonly card: StudioShelfAssetCard };
 
 function Browser({
-  category, entries, media, usedMedia, componentDiagnostics, shelf, ensuringKey, installingPacks, installingPackJobs,
+  tab, entries, media, usedMedia, componentDiagnostics, shelf, ensuringKey, installingPacks, installingPackJobs,
   activePreviewMediaId, activePreviewCardKey,
   onActivate, onPlaceMedia, onPreviewMedia, onPreviewPackAsset,
   onAdoptShelfOffering, onAdoptShelfAsset, onDownloadShelfCard, onCancelPackInstall,
   disabled, onBeginPresetDrag, onBeginMediaDrag, processSignals,
 }: {
-  readonly category: StudioCatalogTab;
+  readonly tab: StudioCatalogTab;
   readonly disabled: boolean;
   readonly onBeginPresetDrag: (event: PointerEvent, entry: NleStudioCatalogEntry, onClick?: () => void) => void;
   readonly onBeginMediaDrag: (event: PointerEvent, entry: NleStudioMediaEntry, onClick: () => void) => void;
@@ -709,71 +736,84 @@ function Browser({
   const added = useMemo(() => new Set(usedMedia), [usedMedia]);
 
   const activeByOffering = useMemo(
-    () => new Map(entries.map(entry => [`${entry.package}#${entry.offering}`, entry] as const)),
+    () => new Map(entries.map(entry => [packOfferingCardKey(entry.package, entry.offering), entry] as const)),
     [entries],
   );
 
-  // Pure Shelf-driven sections for all 5 pure-card tabs (audio / text / component / effect / transition).
-  const sections = useMemo(() => {
-    const cardsForCategory = (shelf?.cards ?? []).filter(card => card.category === category);
-    const items: ShelfBrowserItem[] = cardsForCategory.map(card => {
-      if (card.kind === "asset") {
-        return {
-          kind: "asset",
-          key: packCardKey(card.packId, card.id),
-          title: resolvePackText(card.title, locale) || card.asset.split("/").at(-1) || card.asset,
-          subcategories: card.subcategories ?? [],
-          card,
-        };
-      }
-      const built = buildShelfOfferingCardItem(card, activeByOffering, locale);
-      return {
-        kind: "offering",
-        key: built.key,
-        title: built.title,
-        subcategories: built.subcategories,
-        item: built,
-      };
-    });
+  // Shelf sections plus unlisted local/adopted project offerings belonging to this tab.
+  const { sections, dividerAfter } = useMemo(() => {
+    const shelfCards = shelf?.cards;
+    const shelfTabSections = shelf?.tabs[tab] ?? [];
+    const built: { readonly id: string; readonly label: string; readonly items: readonly BrowserItem[] }[] = [];
+    const listedKeys = new Set<string>();
 
-    const built: { readonly id: string; readonly label: string; readonly items: readonly ShelfBrowserItem[] }[] = [];
-    const declaredSubs = shelf?.subcategories[category] ?? [];
-    const assigned = new Set<string>();
-
-    for (const sub of declaredSubs) {
-      const groupItems = items.filter(entry => entry.subcategories.includes(sub.id));
-      if (groupItems.length > 0) {
-        for (const entry of groupItems) assigned.add(entry.key);
-        built.push({ id: `sub:${sub.id}`, label: resolvePackText(sub.label, locale) || sub.id, items: groupItems });
+    if (shelfCards !== undefined) {
+      for (const section of shelfTabSections) {
+        const items: BrowserItem[] = [];
+        for (const cardKey of section.cards) {
+          const card = Object.prototype.hasOwnProperty.call(shelfCards, cardKey) ? shelfCards[cardKey] : undefined;
+          if (card === undefined) continue;
+          listedKeys.add(cardKey);
+          if (card.kind === "asset") {
+            items.push({ kind: "asset", key: cardKey, card });
+          } else {
+            items.push({ kind: "offering", key: cardKey, item: buildShelfOfferingCardItem(card, activeByOffering, locale) });
+          }
+        }
+        if (items.length > 0) {
+          built.push({
+            id: `shelf:${section.id}`,
+            label: resolvePackText(section.label, locale) || section.id,
+            items,
+          });
+        }
       }
     }
 
-    const remaining = items.filter(entry => !assigned.has(entry.key));
-    if (remaining.length > 0) {
-      const defaultLabel = t(defaultCategoryLabelKeys[category] ?? "bin.general");
-      const fallbackLabel = declaredSubs.length > 0 ? t("bin.other") : defaultLabel;
-      built.push({ id: "default", label: fallbackLabel, items: remaining });
+    const lastShelfSectionId = built.at(-1)?.id;
+    const unlistedLocal: BrowserItem[] = [];
+    const unlistedAdopted: BrowserItem[] = [];
+    for (const entry of entries) {
+      if (catalogEntryTab(entry) !== tab) continue;
+      const key = packOfferingCardKey(entry.package, entry.offering);
+      if (listedKeys.has(key)) continue;
+      const item = buildProjectOfferingCardItem(entry);
+      if (isLocalComponentPackage(entry.package)) {
+        unlistedLocal.push({ kind: "offering", key, item });
+      } else {
+        unlistedAdopted.push({ kind: "offering", key, item });
+      }
     }
-
-    return built;
-  }, [shelf, category, activeByOffering, locale, t]);
+    if (unlistedLocal.length > 0) {
+      built.push({ id: "project:local", label: t("bin.section.project"), items: unlistedLocal });
+    }
+    if (unlistedAdopted.length > 0) {
+      built.push({ id: "project:adopted", label: t("bin.section.adopted"), items: unlistedAdopted });
+    }
+    const hasProjectSections = unlistedLocal.length > 0 || unlistedAdopted.length > 0;
+    return {
+      sections: built,
+      dividerAfter: lastShelfSectionId !== undefined && hasProjectSections ? lastShelfSectionId : undefined,
+    };
+  }, [shelf, tab, entries, activeByOffering, locale, t]);
 
   const navChoices = useMemo(() => {
     if (sections.length > 0) return sections.map(({ id, label }) => ({ id, label }));
-    return [{ id: "default", label: t(defaultCategoryLabelKeys[category] ?? "bin.general") }];
-  }, [sections, category, t]);
+    return [{ id: "default", label: t(defaultTabLabelKeys[tab]) }];
+  }, [sections, tab, t]);
 
   const sectionIds = useMemo(() => navChoices.map(c => c.id), [navChoices]);
   const { activeId, registerSection, jumpTo } = useSectionScrollSpy(mainRef, sectionIds);
   const showSectionHeaders = sections.length > 1;
 
   return <div className="nle-bin-subpanel">
-    <BinCategories
+    <BinSections
       current={activeId}
+      dividerAfter={dividerAfter}
       onSelect={sections.length > 1 ? jumpTo : undefined}
       choices={navChoices}/>
     <div className="nle-bin-main" ref={mainRef}>
-      {category === "component" && (componentDiagnostics?.length ?? 0) > 0 && (
+      {tab === "component" && (componentDiagnostics?.length ?? 0) > 0 && (
         <div className="nle-bin-diagnostics" role="status">
           {componentDiagnostics!.map(diag => (
             <p key={diag.package} title={diag.message}>
@@ -808,8 +848,9 @@ function Browser({
                   onCancelInstall={onCancelPackInstall}
                 />
               ) : (
-                <ShelfOfferingCard
+                <OfferingCard
                   key={entry.key}
+                  tab={tab}
                   item={entry.item}
                   disabled={disabled}
                   processSignals={processSignals}
@@ -918,39 +959,29 @@ function Assets({
   const added = useMemo(() => new Set(usedMedia), [usedMedia]);
   const search = query.trim().toLocaleLowerCase();
 
-  // Pure audiovisual (`video` / `image`) Shelf asset cards in the `asset` tab.
+  // Visual audiovisual (`video` / `image`) Shelf asset cards in the `assets` tab.
   const stockSections = useMemo(() => {
-    const assetCards = (shelf?.cards ?? []).filter(
-      (card): card is StudioShelfAssetCard => card.kind === "asset" && card.category === "asset",
-    );
-
-    const curatedSubs = shelf?.subcategories.asset ?? [];
+    const shelfTabs = shelf?.tabs.assets ?? [];
+    const shelfCards = shelf?.cards;
+    if (shelfTabs.length === 0 || shelfCards === undefined) return [];
     const sections: { readonly id: string; readonly label: string; readonly items: readonly StudioShelfAssetCard[] }[] = [];
-    if (curatedSubs.length > 0) {
-      const assigned = new Set<string>();
-      for (const sub of curatedSubs) {
-        const raw = assetCards.filter(card => (card.subcategories ?? []).includes(sub.id));
-        if (raw.length === 0) continue;
-        for (const card of raw) assigned.add(packCardKey(card.packId, card.id));
-        sections.push({
-          id: `stock:sub:${sub.id}`,
-          label: resolvePackText(sub.label, locale) || sub.id,
-          items: raw,
-        });
+    for (const section of shelfTabs) {
+      const raw: StudioShelfAssetCard[] = [];
+      for (const cardKey of section.cards) {
+        const card = Object.prototype.hasOwnProperty.call(shelfCards, cardKey) ? shelfCards[cardKey] : undefined;
+        if (card !== undefined && card.kind === "asset" && card.assetKind !== "audio") {
+          raw.push(card);
+        }
       }
-      const uncategorized = assetCards.filter(card => !assigned.has(packCardKey(card.packId, card.id)));
-      if (uncategorized.length > 0) {
-        sections.push({
-          id: "stock:other",
-          label: t("bin.other"),
-          items: uncategorized,
-        });
-      }
-    } else if (assetCards.length > 0) {
-      sections.push({ id: "stock:media", label: t("bin.stock.media"), items: assetCards });
+      if (raw.length === 0) continue;
+      sections.push({
+        id: `stock:${section.id}`,
+        label: resolvePackText(section.label, locale) || section.id,
+        items: raw,
+      });
     }
     return sections;
-  }, [shelf, locale, t]);
+  }, [shelf, locale]);
 
   const stockNavIds = useMemo(() => stockSections.map(s => s.id), [stockSections]);
   const { activeId: stockActiveId, registerSection: registerStockSection, jumpTo: jumpToStock } = useSectionScrollSpy(
@@ -1060,7 +1091,7 @@ function Assets({
   if (viewMode === "browse" && stockSections.length > 0) {
     const showHeaders = stockSections.length > 1;
     return <div ref={libraryElement} className="nle-bin-subpanel">
-      <BinCategories
+      <BinSections
         current={stockActiveId}
         dividerAfter={stockSections.length > 0 ? "local" : undefined}
         onSelect={handleSelectAssetNav}
@@ -1071,7 +1102,7 @@ function Assets({
             {showHeaders && <h4 className="nle-bin-section-title">{section.label}</h4>}
             <div className="nle-preset-grid">{section.items.map(card => (
               <ShelfAssetCard
-                key={packCardKey(card.packId, card.id)}
+                key={packCardKey(card)}
                 card={card}
                 media={media}
                 ensuringKey={ensuringKey}
@@ -1101,7 +1132,7 @@ function Assets({
     onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDragLeave={event => { const target = event.relatedTarget; if (!(target instanceof Node) || !event.currentTarget.contains(target)) setDragging(false); }}
     onDrop={event => { event.preventDefault(); setDragging(false); if (!disabled) accept(event.dataTransfer.files); }}>
-    <BinCategories
+    <BinSections
       current="local"
       dividerAfter={stockSections.length > 0 ? "local" : undefined}
       onSelect={assetNavChoices.length > 1 ? handleSelectAssetNav : undefined}
@@ -1289,7 +1320,7 @@ export function StudioBin({
     onImport={onImportMedia} onEditMedia={onEditMedia} onPlace={onPlaceMedia}
     onPreview={onPreviewMedia} onPreviewPackAsset={onPreviewPackAsset} onOpenFolder={onOpenMediaFolder} onBeginDrag={onBeginMediaDrag}
     onAdoptShelfAsset={onAdoptShelfAsset} onDownloadShelfCard={onDownloadShelfCard} onCancelPackInstall={onCancelPackInstall}/>;
-  return <Browser category={tab} entries={catalog.entries}
+  return <Browser tab={tab} entries={catalog.entries}
     media={media}
     usedMedia={usedMedia}
     componentDiagnostics={catalog.componentDiagnostics}

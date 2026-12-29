@@ -138,24 +138,25 @@ export function createNleShelfCatalog(
         options.packs === undefined ? Promise.resolve({ packs: [] }) : options.packs.observe(),
       ]);
       const packsById = new Map(packsProjection.packs.map(pack => [pack.id, pack] as const));
-      const cards: ProjectedShelfCard[] = loaded.value.cards.map(card => {
+      const cards: Record<string, ProjectedShelfCard> = {};
+      for (const [key, card] of Object.entries(loaded.value.cards)) {
         const ownerPack = packsById.get(card.packId);
         const ready = ownerPack?.state === "ready";
         const incompatible = ownerPack?.incompatible === true;
-        return {
+        cards[key] = {
           ...card,
           ready,
           ...(incompatible ? { incompatible: true } : {}),
         };
-      });
+      }
       const updatedAt = loaded.value.updatedAt ?? loaded.publishedAt;
       return {
         format: shelfFormat,
         source: loaded.source,
         revision: loaded.revision,
         ...(updatedAt === undefined ? {} : { updatedAt }),
-        subcategories: loaded.value.subcategories,
         cards,
+        tabs: loaded.value.tabs,
       };
     },
     subscribe(listener) {

@@ -3,6 +3,7 @@ import {
   type PackAssetCard,
   type PackAudioAssetCard,
   type PackAudioPreview,
+  type PackCard,
   type PackCardAssetKind,
   type PackCardPreview,
   type PackLocalizedText,
@@ -13,8 +14,8 @@ import {
 
 export const shelfFormat = "hypit.shelf.v1" as const;
 
-export const shelfCardCategories = [
-  "asset",
+export const shelfTabIds = [
+  "assets",
   "audio",
   "text",
   "component",
@@ -22,7 +23,7 @@ export const shelfCardCategories = [
   "transition",
 ] as const;
 
-export type ShelfCardCategory = typeof shelfCardCategories[number];
+export type ShelfTabId = typeof shelfTabIds[number];
 
 /** Only direct audiovisual media may appear as Asset cards on the NLE Shelf. */
 export const shelfAssetKinds = packCardAssetKinds;
@@ -32,34 +33,30 @@ export type ShelfVisualPreview = PackVisualPreview;
 export type ShelfAudioPreview = PackAudioPreview;
 export type ShelfCardPreview = PackCardPreview;
 
-export type ShelfSubcategoryEntry = {
+export type ShelfSection = {
   readonly id: string;
   readonly label: PackLocalizedText;
-};
-
-type ShelfCardOverlay = {
-  readonly category: ShelfCardCategory;
-  readonly subcategories?: readonly string[];
+  readonly cards: readonly string[];
 };
 
 /** Offering card referencing a Pack component package Offering (`@<packId>/<slug>#<offering>`). */
-export type ShelfOfferingCard = PackOfferingCard & ShelfCardOverlay;
+export type ShelfOfferingCard = PackOfferingCard;
 
 /** Visual media asset card (`video` / `image`) referencing a Pack asset under `assets/`. */
-export type ShelfVisualAssetCard = PackVisualAssetCard & ShelfCardOverlay;
+export type ShelfVisualAssetCard = PackVisualAssetCard;
 
 /** Audio media asset card (`audio`) referencing a Pack asset under `assets/`. */
-export type ShelfAudioAssetCard = PackAudioAssetCard & ShelfCardOverlay;
+export type ShelfAudioAssetCard = PackAudioAssetCard;
 
-export type ShelfAssetCard = PackAssetCard & ShelfCardOverlay;
+export type ShelfAssetCard = PackAssetCard;
 
-export type ShelfCard = ShelfOfferingCard | ShelfAssetCard;
+export type ShelfCard = PackCard;
 
 export type ShelfSnapshot = {
   readonly format: typeof shelfFormat;
   readonly updatedAt?: string;
-  readonly subcategories: Readonly<Partial<Record<ShelfCardCategory, readonly ShelfSubcategoryEntry[]>>>;
-  readonly cards: readonly ShelfCard[];
+  readonly cards: Readonly<Record<string, ShelfCard>>;
+  readonly tabs: Readonly<Partial<Record<ShelfTabId, readonly ShelfSection[]>>>;
 };
 
 export type ProjectedShelfOfferingCard = ShelfOfferingCard & {
@@ -86,8 +83,8 @@ export type NleShelfProjection = {
   readonly source: "bundled" | "cache" | "remote";
   readonly revision?: string;
   readonly updatedAt?: string;
-  readonly subcategories: Readonly<Partial<Record<ShelfCardCategory, readonly ShelfSubcategoryEntry[]>>>;
-  readonly cards: readonly ProjectedShelfCard[];
+  readonly cards: Readonly<Record<string, ProjectedShelfCard>>;
+  readonly tabs: Readonly<Partial<Record<ShelfTabId, readonly ShelfSection[]>>>;
 };
 
 export type NleShelfChangeListener = () => void;

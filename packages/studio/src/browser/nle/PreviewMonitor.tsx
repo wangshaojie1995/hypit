@@ -43,7 +43,6 @@ export type MonitorSource =
   | {
       readonly kind: "pack-asset";
       readonly packId: string;
-      readonly cardId: string;
       readonly assetRelPath: string;
       readonly mediaKind: "audio" | "video" | "image";
       readonly title: string;

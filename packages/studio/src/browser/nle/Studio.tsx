@@ -17,8 +17,8 @@ import { getActiveLocale, subscribeActiveLocale } from "../shared/i18n.js";
 import { Notice } from "../shared/Notice.js";
 import { copyRenderDiagnosticsSnapshot } from "../shared/render-diagnostics.js";
 import {
+  packAssetCardKey,
   packAssetMediaUrl,
-  packCardKey,
   resolvePackText,
   useNleClient,
   type StudioShelfAssetCard,
@@ -239,7 +239,6 @@ export function Studio({
     | {
         readonly kind: "pack-asset";
         readonly packId: string;
-        readonly cardId: string;
         readonly assetRelPath: string;
         readonly mediaKind: "audio" | "video" | "image";
         readonly title: string;
@@ -340,7 +339,6 @@ export function Studio({
     return {
       kind: "pack-asset",
       packId: sourcePreview.packId,
-      cardId: sourcePreview.cardId,
       assetRelPath: sourcePreview.assetRelPath,
       mediaKind: sourcePreview.mediaKind,
       title: sourcePreview.title,
@@ -745,7 +743,6 @@ export function Studio({
       setSourcePreview({
         kind: "pack-asset",
         packId: card.packId,
-        cardId: card.id,
         assetRelPath: card.asset,
         mediaKind: card.assetKind,
         title,
@@ -786,7 +783,6 @@ export function Studio({
     setSourcePreview({
       kind: "pack-asset",
       packId: card.packId,
-      cardId: card.id,
       assetRelPath: card.asset,
       mediaKind,
       title,
@@ -797,7 +793,7 @@ export function Studio({
     });
   };
   const activePreviewMediaId = source?.kind === "project-media" ? source.entry.id : undefined;
-  const activePreviewCardKey = source?.kind === "pack-asset" ? packCardKey(source.packId, source.cardId) : undefined;
+  const activePreviewCardKey = source?.kind === "pack-asset" ? packAssetCardKey(source.packId, source.assetRelPath) : undefined;
   const selectTimeline = (ids: readonly string[]) => { showProgramme(); sync.select(ids); };
   const isTimelineFileTarget = (target: EventTarget | null) =>
     target instanceof Element && timelineRoot.current?.contains(target) === true && target.closest(".nle-timeline-scroll") !== null;

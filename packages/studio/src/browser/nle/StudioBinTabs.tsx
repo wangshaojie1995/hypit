@@ -1,21 +1,26 @@
+import type { ShelfTabId } from "@hypit/nle/session/protocol";
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { IconButton } from "./common.js";
-import { useNleT } from "./i18n.js";
+import { useNleT, type NleMessageKey } from "./i18n.js";
 import { studioIcons } from "./studio-icons.js";
 
 const arrowRevealDistance = 24;
 
-const tabs = [
+const tabs: readonly {
+  readonly id: ShelfTabId;
+  readonly labelKey: NleMessageKey;
+  readonly Icon: typeof studioIcons.assets;
+}[] = [
   { id: "assets", labelKey: "bin.tab.assets", Icon: studioIcons.assets },
   { id: "audio", labelKey: "bin.tab.audio", Icon: studioIcons.audio },
   { id: "text", labelKey: "bin.tab.text", Icon: studioIcons.text },
   { id: "component", labelKey: "bin.tab.component", Icon: studioIcons.component },
   { id: "effect", labelKey: "bin.tab.effect", Icon: studioIcons.effect },
   { id: "transition", labelKey: "bin.tab.transition", Icon: studioIcons.transition },
-] as const;
+];
 
-export type BinTab = typeof tabs[number]["id"];
+export type BinTab = ShelfTabId;
 
 export function StudioBinTabs({ selected, onSelect }: {
   readonly selected: BinTab;

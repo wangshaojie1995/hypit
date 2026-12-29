@@ -22,9 +22,10 @@ const extractFile = join(outDir, `.extract-bundled-offerings.${process.pid}.mjs`
 await mkdir(outDir, { recursive: true });
 
 let bundledPackOfferings;
+let bundledPackOfferingDescriptors;
 let bundledPackIds;
 try {
-  // 1. Extract the Offering ID table from the live bundled official packages and verify bridge health.
+  // 1. Extract the Offering descriptor table from the live bundled official packages and verify bridge health.
   await esbuild({
     stdin: {
       contents: `
@@ -51,13 +52,38 @@ try {
 
         function extract(pkgModule) {
           const env = createProjectPackageEnvironment(validatorManifest, [pkgModule]);
-          createNleStudioPackageBridge(env, { allowedDependencyPackIds });
-          return pkgModule.catalog.map(entry => entry.id);
+          const bridge = createNleStudioPackageBridge(env, { allowedDependencyPackIds });
+          const descriptorsById = new Map();
+          for (const item of bridge.components) {
+            if (item.package === pkgModule.package) {
+              descriptorsById.set(item.id, { id: item.id, kind: "component", timeline: item.timeline });
+            }
+          }
+          for (const item of bridge.processes) {
+            if (item.package === pkgModule.package) {
+              descriptorsById.set(item.id, { id: item.id, kind: "process", medium: item.value.medium });
+            }
+          }
+          for (const item of bridge.transitions) {
+            if (item.package === pkgModule.package) {
+              descriptorsById.set(item.id, { id: item.id, kind: "transition" });
+            }
+          }
+          return pkgModule.catalog.map(entry => {
+            const desc = descriptorsById.get(entry.id);
+            if (desc === undefined) {
+              throw new Error(\`Bundled offering "\${pkgModule.package}#\${entry.id}" did not project into NLE Studio catalog.\`);
+            }
+            return desc;
+          });
         }
 
         export const bundledPackIds = packIds;
-        export const bundledPackOfferings = Object.fromEntries(
+        export const bundledPackOfferingDescriptors = Object.fromEntries(
           packages.map(pkg => [pkg.package, extract(pkg)]),
+        );
+        export const bundledPackOfferings = Object.fromEntries(
+          Object.entries(bundledPackOfferingDescriptors).map(([pkg, list]) => [pkg, list.map(entry => entry.id)]),
         );
       `,
       resolveDir: repoRoot,
@@ -74,6 +100,7 @@ try {
 
   const extracted = await import(`${pathToFileURL(extractFile).href}?t=${Date.now()}`);
   bundledPackOfferings = extracted.bundledPackOfferings;
+  bundledPackOfferingDescriptors = extracted.bundledPackOfferingDescriptors;
   bundledPackIds = extracted.bundledPackIds;
 } finally {
   await rm(extractFile, { force: true }).catch(() => undefined);
@@ -91,6 +118,7 @@ const virtualPlugin = {
       contents: [
         `export const bundledPackIds = Object.freeze(${JSON.stringify(bundledPackIds, null, 2)});`,
         `export const bundledPackOfferings = Object.freeze(${JSON.stringify(bundledPackOfferings, null, 2)});`,
+        `export const bundledPackOfferingDescriptors = Object.freeze(${JSON.stringify(bundledPackOfferingDescriptors, null, 2)});`,
       ].join("\n"),
       loader: "js",
     }));
@@ -122,5 +150,5 @@ if (checkedShelf.updatedAt === undefined) {
 }
 const info = await stat(outFile);
 console.log(
-  `Built ${outFile} (${(info.size / 1024).toFixed(1)} KB) · verified ${bundled.bundledPackIds.length} bundled Packs (${Object.keys(bundled.bundledPackOfferings).length} packages) and ${checkedShelf.cards.length} default Shelf cards.`,
+  `Built ${outFile} (${(info.size / 1024).toFixed(1)} KB) · verified ${bundled.bundledPackIds.length} bundled Packs (${Object.keys(bundled.bundledPackOfferings).length} packages) and ${Object.keys(checkedShelf.cards).length} default Shelf cards across ${Object.keys(checkedShelf.tabs).length} tabs.`,
 );

@@ -134,9 +134,10 @@ hypit pack remove <packId>
 - `pack install` downloads and extracts a single `.zip` into `<HYPIT_DATA_ROOT>/packs/<packId>/`
   with streaming progress in `ApplicationHost.jobs` without modifying any project.
 - `pack adopt` copies strictly the requested component (`@<packId>/<slug>`), asset, or `--items` batch
-  (auto-closing declared companion assets at `--offering` granularity when provided) into the target
-  Project Boundary. It is pure-local by default (failing with `pack-not-installed` if a Pack is missing
-  unless `--install` is passed); existing copies in the project are always reused without overwriting.
+  (closing all companion assets and transitive dependencies of each adopted component package, and verifying
+  `--offering` exists when provided) into the target Project Boundary. It is pure-local by default (failing
+  with `pack-not-installed` if a Pack is missing unless `--install` is passed); existing copies in the project
+  are always reused without overwriting.
 - `pack new-project` copies the Pack's `timeline.svml`, `canvas.json`, `assets/`, `components/`, and
   any referenced bundled official Pack components into a brand-new standalone project directory.
 
